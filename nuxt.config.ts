@@ -1,0 +1,1 @@
+export default defineNuxtConfig({ ssr: false, devtools: { enabled: false }, css: ['~/assets/main.css'], app: { head: { title: 'Folio · Client workspace', meta: [{name:'theme-color',content:'#faf9f6'}] } } })

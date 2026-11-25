@@ -1,0 +1,1 @@
+export default defineEventHandler(async event=>{owner(event);const {client}=await readBody(event);if(!readDesk().data.clients.includes(client))throw createError({statusCode:404});return {token:issueLink(client)}})
