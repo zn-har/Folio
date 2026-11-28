@@ -1,1 +1,1 @@
-export default defineEventHandler(async event=>{owner(event);const {version,data}=await readBody(event);return {version:writeDesk(version,data)}})
+export default defineEventHandler(async event=>{await owner(event);const {version,data}=await readBody(event);return {version:await writeDesk(version,data)}})

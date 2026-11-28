@@ -1,8 +1,8 @@
 <script setup>
 import {requestBookingUrl} from '#shared/desk.js'
-const props=defineProps({token:String})
+
 const portal=ref(null),message=ref(''),links=reactive({})
-const headers={Authorization:'Bearer '+props.token}
+const headers={}
 async function refresh(){try{portal.value=await $fetch('/api/portal',{headers})}catch{message.value='This portal is unavailable. Ask your freelancer for a new link.'}}
 async function update(id,action){try{await $fetch('/api/portal',{method:'POST',headers,body:{id,action,link:links[id]}});message.value='Saved';await refresh()}catch{message.value='Unable to save. Check the link or reload this portal.'}}
 async function upload(id,input){

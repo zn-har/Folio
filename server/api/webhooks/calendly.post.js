@@ -1,7 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto'
 export default defineEventHandler(async event=>{
   const secret=process.env.CALENDLY_WEBHOOK_SECRET
-  if(!secret||!process.env.FOLIO_OWNER_KEY)throw createError({statusCode:503})
+  if(!secret)throw createError({statusCode:503})
   const raw=await readRawBody(event)
   const parts=Object.fromEntries((getHeader(event,'calendly-webhook-signature')||'').split(',').map(s=>s.trim().split('=')))
   const time=Number(parts.t)
@@ -11,7 +11,7 @@ export default defineEventHandler(async event=>{
   const {event:type,payload:p,created_at}=JSON.parse(raw)
   if(!['invitee.created','invitee.canceled'].includes(type)||!p?.uri)return {ignored:true}
   if(type==='invitee.canceled'&&p.rescheduled)return {ignored:true}
-  const {data,version}=readDesk()
+  const {data,version}=await readDesk()
   const existing=data.meetings.find(m=>m.providerId===p.uri||m.providerId===p.old_invitee)
   const request=data.requests.find(r=>r.booking&&r.id===(existing?.requestId||p.tracking?.utm_content))
   if(!request)return {ignored:true}
@@ -25,6 +25,6 @@ export default defineEventHandler(async event=>{
   if(!existing)data.meetings.push(meeting)
   request.done=!meeting.canceled
   data.history.unshift({id:crypto.randomUUID(),time:new Date(stamp).toISOString(),client:request.client,message:(meeting.canceled?'Canceled ':previous?'Rescheduled ':'Booked ')+meeting.title+(previous&&previous!==meeting.when?' from '+previous:'')+' · '+meeting.when+(p.cancellation?.reason?' · '+p.cancellation.reason:'')})
-  writeDesk(version,data)
+  await writeDesk(version,data)
   return {ok:true}
 })

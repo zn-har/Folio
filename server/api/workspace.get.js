@@ -1,1 +1,1 @@
-export default defineEventHandler(event=>{owner(event);setHeader(event,'Cache-Control','no-store');return readDesk()})
+export default defineEventHandler(async event=>{await owner(event);setHeader(event,'Cache-Control','no-store');return readDesk()})

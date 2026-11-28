@@ -1,6 +1,5 @@
 export default defineEventHandler(async event=>{
- if(!process.env.FOLIO_OWNER_KEY)throw createError({statusCode:503})
- const client=portalClient(event),input=await readBody(event),{data,version}=readDesk()
+ const client=await portalClient(event),input=await readBody(event),{data,version}=await readDesk()
  const r=data.requests.find(r=>r.id===input.id && r.client===client && !r.done && r.owner==='Client')
  if(!r)throw createError({statusCode:409,statusMessage:'This request is no longer open'})
  let message
@@ -11,5 +10,5 @@ export default defineEventHandler(async event=>{
    r.submission=url.href;r.owner='You';r.follow='';message='Client submitted '+r.title+' for review'
  }else throw createError({statusCode:400})
  data.history.unshift({id:crypto.randomUUID(),time:new Date().toISOString(),client,message})
- writeDesk(version,data);return {ok:true}
+ await writeDesk(version,data);return {ok:true}
 })
