@@ -9,12 +9,15 @@ export function due(date) {
   if (days < 0) return Math.abs(days)+' '+(days === -1 ? 'day' : 'days')+' overdue'
   return days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : 'Due '+new Date(date+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short'})
 }
-export function initialDesk() {
-  return {clients:['North Studio','Linden Press','Alder House'], requests:[
-    {id:'logo',client:'North Studio',title:'Logo files',owner:'Client',date:day(-1),follow:day(),agreed:true},
-    {id:'copy',client:'Linden Press',title:'Review homepage copy',owner:'You',date:day()},
-    {id:'slot',client:'Alder House',title:'Select a review time',owner:'Client',date:day(2),booking:true}
-  ], meetings:[{id:'review',client:'North Studio',title:'Homepage review',when:day(1)+'T11:00',dependency:'logo'}], history:[], bookingUrl:''}
+export function emptyDesk() {
+  return {clients:[], archived:[], requests:[], meetings:[], history:[], bookingUrl:''}
+}
+// ISO timestamp -> value for <input type="datetime-local"> in the viewer's time zone.
+export function localInput(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = n => String(n).padStart(2,'0')
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
 }
 export function providerUrl(raw) {
   try {

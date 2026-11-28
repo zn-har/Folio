@@ -1,61 +1,86 @@
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import postgres from 'postgres'
-import { PGlite } from '@electric-sql/pglite'
-import { initialDesk } from '#shared/desk.js'
+import { createHash } from 'node:crypto'
+import { sql } from './db.js'
 
-let connection
-async function connect(){
-  let query,transaction
-  if(process.env.DATABASE_URL){
-    const pool=postgres(process.env.DATABASE_URL,{prepare:false,max:4})
-    const run=sql=>(text,args=[])=>sql.unsafe(text,args)
-    query=run(pool)
-    transaction=fn=>pool.begin(tx=>fn(run(tx)))
-  }else{
-    mkdirSync('.data',{recursive:true})
-    const pg=new PGlite('.data/postgres')
-    const run=client=>async(text,args=[])=>{
-      const result=await client.query(text,args)
-      return result.rows
-    }
-    query=run(pg)
-    transaction=fn=>pg.transaction(tx=>fn(run(tx)))
+export function tokenHash(token) {
+  return createHash('sha256').update(String(token)).digest('hex')
+}
+
+export function account(event) {
+  const cookie = getCookie(event, 'folio_session')
+  if (!cookie) return null
+  return sql().prepare(`
+    SELECT a.email, a.role, a.client_id AS clientId, c.name AS client
+    FROM sessions s JOIN accounts a USING(email) LEFT JOIN clients c ON c.id = a.client_id
+    WHERE s.hash = ? AND s.expires_at > ?`).get(tokenHash(cookie), Date.now()) || null
+}
+
+export function owner(event) {
+  const user = account(event)
+  if (user?.role !== 'owner') throw createError({ statusCode: 403 })
+  return user
+}
+
+export function portalClient(event) {
+  const user = account(event)
+  if (user?.role !== 'client') throw createError({ statusCode: 403 })
+  return { id: user.clientId, name: user.client }
+}
+
+export function log(db, clientId, message, at = new Date().toISOString()) {
+  db.prepare('INSERT INTO history(id, client_id, message, at) VALUES(?, ?, ?, ?)')
+    .run(crypto.randomUUID(), clientId, message, at)
+}
+
+export function clientId(db, name, { allowArchived = false } = {}) {
+  const row = db.prepare('SELECT id, archived FROM clients WHERE name = ?').get(String(name ?? ''))
+  if (!row) throw createError({ statusCode: 400, statusMessage: 'Choose an existing client.' })
+  if (row.archived && !allowArchived) throw createError({ statusCode: 400, statusMessage: 'Restore this client first.' })
+  return row.id
+}
+
+export function setting(db, key) {
+  return db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? ''
+}
+
+// Short, unambiguous time for server-written history messages.
+export function utc(iso) {
+  return iso.slice(0, 16).replace('T', ' ') + ' UTC'
+}
+
+const requestColumns = `r.id, c.name AS client, r.title, r.owner, r.due_date, r.follow_date, r.agreed,
+  r.booking, r.done, r.reminder_email, r.submission, r.attachment_id, r.attachment_name`
+
+export function mapRequest(r) {
+  return {
+    id: r.id, client: r.client, title: r.title, owner: r.owner,
+    date: r.due_date || '', follow: r.follow_date || '',
+    agreed: !!r.agreed, booking: !!r.booking, done: !!r.done,
+    reminderEmail: r.reminder_email || '', submission: r.submission || '',
+    attachment: r.attachment_id ? { id: r.attachment_id, name: r.attachment_name } : null,
   }
-  await transaction(async run=>{
-    await run('CREATE SCHEMA IF NOT EXISTS folio')
-    await run('CREATE TABLE IF NOT EXISTS folio.accounts(email text PRIMARY KEY, password text NOT NULL, client text)')
-    await run('CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON folio.accounts ((true)) WHERE client IS NULL')
-    await run('CREATE TABLE IF NOT EXISTS folio.sessions(hash text PRIMARY KEY,email text REFERENCES folio.accounts,expires timestamptz NOT NULL)')
-    await run('CREATE TABLE IF NOT EXISTS folio.invites(hash text PRIMARY KEY,email text UNIQUE,client text NOT NULL,expires timestamptz NOT NULL)')
-    await run('CREATE TABLE IF NOT EXISTS folio.workspace(id integer PRIMARY KEY, version integer NOT NULL,data jsonb NOT NULL)')
-    await run('CREATE TABLE IF NOT EXISTS folio.portals(hash text PRIMARY KEY,client text NOT NULL UNIQUE)')
-    await run('CREATE TABLE IF NOT EXISTS folio.attachments(id text PRIMARY KEY,bytes bytea NOT NULL)')
-    await run('CREATE TABLE IF NOT EXISTS folio.reminders(id text PRIMARY KEY)')
-    await run('INSERT INTO folio.workspace VALUES(1,0,$1) ON CONFLICT DO NOTHING',[JSON.stringify(initialDesk())])
-  })
-  return {query,transaction}
 }
-export function db(){return connection??=connect().catch(err=>{connection=null;throw err})}
-export async function queryDesk(text,args){return (await db()).query(text,args)}
-function digest(value){return createHash('sha256').update(value).digest()}
-export async function account(event){
-  const [row]=await queryDesk('SELECT a.email,a.client FROM folio.accounts a JOIN folio.sessions s USING(email) WHERE s.hash=$1 AND s.expires>now()',[digest(getCookie(event,'folio_session')||'').toString('hex')])
-  return row
+
+export function findRequest(db, id) {
+  const row = db.prepare(`SELECT ${requestColumns}, r.client_id FROM requests r JOIN clients c ON c.id = r.client_id WHERE r.id = ?`).get(String(id ?? ''))
+  return row ? { ...mapRequest(row), clientId: row.client_id } : null
 }
-export async function owner(event){
-  const user=await account(event)
-  if(!user||user.client!==null)throw createError({statusCode:403})
+
+// Everything the owner's app renders, in the shape the UI expects.
+export function loadWorkspace() {
+  const db = sql()
+  const clients = db.prepare('SELECT name, archived FROM clients ORDER BY name').all()
+  return {
+    clients: clients.map(c => c.name),
+    archived: clients.filter(c => c.archived).map(c => c.name),
+    requests: db.prepare(`SELECT ${requestColumns} FROM requests r JOIN clients c ON c.id = r.client_id ORDER BY r.created_at`).all().map(mapRequest),
+    meetings: db.prepare(`
+      SELECT m.id, c.name AS client, m.title, m.starts_at, m.dependency_id, m.request_id, m.canceled
+      FROM meetings m JOIN clients c ON c.id = m.client_id ORDER BY m.starts_at`).all()
+      .map(m => ({ id: m.id, client: m.client, title: m.title, when: m.starts_at, dependency: m.dependency_id || '', requestId: m.request_id || '', canceled: !!m.canceled })),
+    history: db.prepare(`
+      SELECT h.id, c.name AS client, h.message, h.at FROM history h JOIN clients c ON c.id = h.client_id
+      ORDER BY h.at DESC LIMIT 1000`).all()
+      .map(h => ({ id: h.id, client: h.client, message: h.message, time: h.at })),
+    bookingUrl: setting(db, 'bookingUrl'),
+  }
 }
-export async function readDesk(){return (await queryDesk('SELECT version,data FROM folio.workspace WHERE id=1'))[0]}
-export async function writeDesk(version,data,run=queryDesk){
-  const rows=await run('UPDATE folio.workspace SET version=version+1,data=$1 WHERE id=1 AND version=$2 RETURNING version',[JSON.stringify(data),version])
-  if(!rows.length)throw createError({statusCode:409,statusMessage:'Reload the updated workspace'})
-  return rows[0].version
-}
-export async function portalClient(event){
-  const user=await account(event)
-  if(!user?.client)throw createError({statusCode:403})
-  return user.client
-}
-export function tokenHash(token){return digest(token).toString('hex')}

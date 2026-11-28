@@ -1,14 +1,24 @@
-export default defineEventHandler(async event=>{
- const client=await portalClient(event),input=await readBody(event),{data,version}=await readDesk()
- const r=data.requests.find(r=>r.id===input.id && r.client===client && !r.done && r.owner==='Client')
- if(!r)throw createError({statusCode:409,statusMessage:'This request is no longer open'})
- let message
- if(input.action==='agree'){r.agreed=true;message='Client agreed to '+r.date+' for '+r.title}
- else if(input.action==='submit'){
-   let url;try{url=new URL(input.link)}catch{}
-   if(!url||url.protocol!=='https:'||url.username||url.password)throw createError({statusCode:400,statusMessage:'Enter an HTTPS deliverable link'})
-   r.submission=url.href;r.owner='You';r.follow='';message='Client submitted '+r.title+' for review'
- }else throw createError({statusCode:400})
- data.history.unshift({id:crypto.randomUUID(),time:new Date().toISOString(),client,message})
- await writeDesk(version,data);return {ok:true}
+import { tx } from '../utils/db.js'
+import { portalClient, findRequest, log } from '../utils/workspace.js'
+
+export default defineEventHandler(async event => {
+  const client = portalClient(event)
+  const input = await readBody(event)
+  tx(db => {
+    const r = findRequest(db, input.id)
+    if (!r || r.clientId !== client.id || r.done || r.owner !== 'Client')
+      throw createError({ statusCode: 409, statusMessage: 'This request is no longer open' })
+    if (input.action === 'agree') {
+      db.prepare('UPDATE requests SET agreed = 1 WHERE id = ?').run(r.id)
+      log(db, client.id, 'Client agreed to ' + r.date + ' for ' + r.title)
+    } else if (input.action === 'submit') {
+      let url
+      try { url = new URL(input.link) } catch {}
+      if (!url || url.protocol !== 'https:' || url.username || url.password || url.href.length > 2000)
+        throw createError({ statusCode: 400, statusMessage: 'Enter an HTTPS deliverable link' })
+      db.prepare("UPDATE requests SET submission = ?, owner = 'You', follow_date = NULL WHERE id = ?").run(url.href, r.id)
+      log(db, client.id, 'Client submitted ' + r.title + ' for review')
+    } else throw createError({ statusCode: 400 })
+  })
+  return { ok: true }
 })
