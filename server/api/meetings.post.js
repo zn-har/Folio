@@ -14,11 +14,11 @@ export default defineEventHandler(async event => {
     if (b.dependency && (!dependency || dependency.clientId !== client || dependency.done))
       throw createError({ statusCode: 400, statusMessage: 'Choose an open deliverable for this client.' })
     const request = b.requestId ? findRequest(db, b.requestId) : null
-    if (b.requestId && (!request || request.clientId !== client))
+    if (b.requestId && (!request?.booking || request.done || request.clientId !== client))
       throw createError({ statusCode: 400, statusMessage: 'The booking request was not found.' })
     db.prepare('INSERT INTO meetings(id, client_id, request_id, dependency_id, title, starts_at) VALUES(?, ?, ?, ?, ?, ?)')
       .run(id, client, request?.id ?? null, dependency?.id ?? null, title, when)
-    if (request) db.prepare('UPDATE requests SET done = 1 WHERE id = ?').run(request.id)
+    if (request) db.prepare("UPDATE requests SET status = 'done' WHERE id = ?").run(request.id)
     log(db, client, 'Booked ' + title)
   })
   return { id }

@@ -71,6 +71,67 @@ const migrations = [
   CREATE TABLE reminders(id TEXT PRIMARY KEY, sent_at TEXT NOT NULL);
   CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  `
+  CREATE TABLE login_attempts(key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+  `,
+  // Project terms per client, and the payment plan (advance, phases, final).
+  // Money is stored in minor units (paise, cents) so sums are exact.
+  `
+  ALTER TABLE clients ADD COLUMN fee INTEGER;
+  ALTER TABLE clients ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR';
+  ALTER TABLE clients ADD COLUMN start_date TEXT;
+  ALTER TABLE clients ADD COLUMN end_date TEXT;
+  CREATE TABLE payments(
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    due_date TEXT,
+    milestone TEXT,
+    paid_on TEXT,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX payments_client ON payments(client_id, position);
+  `,
+  // Preserve the original assignment for personal tasks. Review ownership follows status.
+  `
+  ALTER TABLE requests ADD COLUMN status TEXT NOT NULL DEFAULT 'requested'
+    CHECK(status IN ('requested','agreed','submitted','changes_requested','done'));
+  ALTER TABLE requests ADD COLUMN change_note TEXT;
+  ALTER TABLE requests ADD COLUMN waiting_since TEXT;
+  ALTER TABLE requests RENAME COLUMN owner TO task_for;
+  UPDATE requests SET
+    status = CASE WHEN done THEN 'done'
+      WHEN coalesce(submission,'') <> '' OR coalesce(attachment_id,'') <> '' THEN 'submitted'
+      WHEN agreed THEN 'agreed' ELSE 'requested' END,
+    task_for = CASE WHEN coalesce(submission,'') <> '' OR coalesce(attachment_id,'') <> '' OR booking
+      THEN 'Client' ELSE task_for END,
+    waiting_since = created_at;
+  ALTER TABLE requests DROP COLUMN done;
+  `,
+  `
+  ALTER TABLE clients ADD COLUMN contact_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE clients ADD COLUMN contact_email TEXT NOT NULL DEFAULT '';
+  ALTER TABLE clients ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+  ALTER TABLE clients ADD COLUMN company TEXT NOT NULL DEFAULT '';
+  CREATE TABLE client_notes(
+    id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    body TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE INDEX client_notes_date ON client_notes(client_id, created_at);
+  ALTER TABLE payments ADD COLUMN last_reminded_on TEXT;
+  `,
+  `
+  ALTER TABLE client_notes ADD COLUMN updated_at TEXT;
+  CREATE TABLE client_note_revisions(
+    note_id TEXT NOT NULL REFERENCES client_notes(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    PRIMARY KEY(note_id, revision)
+  );
+  `,
 ]
 
 let database

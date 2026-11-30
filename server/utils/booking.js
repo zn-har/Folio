@@ -27,7 +27,7 @@ export function applyBooking({ providerIds, requestId, timestamp, title, start, 
       db.prepare('INSERT INTO meetings(id, client_id, request_id, title, starts_at, canceled, provider_id, provider_ts) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
         .run(crypto.randomUUID(), request.clientId, request.id, name, when, canceled ? 1 : 0, providerIds[0], timestamp)
     }
-    db.prepare('UPDATE requests SET done = ? WHERE id = ?').run(canceled ? 0 : 1, request.id)
+    db.prepare('UPDATE requests SET status = ?, waiting_since = ? WHERE id = ?').run(canceled ? 'requested' : 'done', new Date(timestamp).toISOString(), request.id)
 
     const before = meeting?.starts_at
     const change = canceled ? 'Canceled' : before ? 'Rescheduled' : 'Booked'

@@ -33,6 +33,18 @@ export function email(value, { required = true } = {}) {
   return v
 }
 
+// "25,000.50" -> 2500050 (minor units). Returns null when empty and not required.
+export function money(value, label, { required = true } = {}) {
+  const v = String(value ?? '').trim().replace(/[,\s]/g, '')
+  if (!v) {
+    if (required) throw bad(`Enter ${label}.`)
+    return null
+  }
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(v)) throw bad(`Enter ${label} as a number, like 25000 or 25000.50.`)
+  const [whole, fraction = ''] = v.split('.')
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+}
+
 export function oneOf(value, options, label) {
   if (!options.includes(value)) throw bad(`Choose a valid ${label}.`)
   return value
