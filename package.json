@@ -9,20 +9,14 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "node scripts/run-folio.mjs dev",
+    "dev": "nuxt dev",
     "build": "nuxt generate",
-    "start": "node scripts/run-folio.mjs",
-    "test": "node --test test/*.test.mjs",
-    "import-legacy": "node scripts/import-legacy.mjs"
+    "start": "nuxt preview"
   },
   "dependencies": {
     "@fontsource-variable/public-sans": "^5.3.0",
     "nuxt": "^4.2.0",
     "vue": "^3.5.0",
     "vue-router": "^4.5.0"
-  },
-  "devDependencies": {
-    "@electric-sql/pglite": "^0.6.0",
-    "postgres": "^4.1.1"
   }
 }
