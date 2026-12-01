@@ -199,7 +199,10 @@ label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
 .rail-foot { margin-top: auto; display: grid; gap: 2px }
 .rail-foot .navitem { font-size: var(--t-sm); font-weight: 550; min-height: 30px; color: var(--muted) }
 
-.workspace { min-width: 0; padding: var(--s-5) var(--s-6) var(--s-7) }
+.workspace { min-width: 0; padding: var(--s-5) var(--s-6) var(--s-7); display: flex; flex-direction: column }
+/* A page that fills the remaining height, so its footer can sit at the bottom of the screen */
+.page.fill { flex: 1; display: flex; flex-direction: column }
+.page.fill > * { flex: 1 }
 .mast {
   display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4);
   padding-bottom: var(--s-4); border-bottom: 1px solid var(--line);
@@ -208,6 +211,13 @@ label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
 .mast-title h1 { overflow-wrap: anywhere }
 .mast-meta { color: var(--muted); font-size: var(--t-md) }
 .mast-meta b { color: var(--ink); font-weight: 650 }
+
+.mast-actions { display: flex; align-items: center; gap: var(--s-2) var(--s-4); flex: none }
+.crumb { flex-basis: 100%; display: inline-flex; align-items: center; gap: 2px; justify-content: flex-start; font-size: var(--t-sm); margin-bottom: 2px }
+.crumb svg { margin-left: -3px }
+.more-menu summary { display: grid; place-items: center; width: var(--control); padding: 0 }
+.more-menu[open] summary { background: var(--hover) }
+.more-menu .menu { min-width: 11rem }
 
 .new-menu { position: relative; flex: none }
 .new-menu summary { list-style: none }
@@ -265,7 +275,8 @@ dialog > header h2 { font-size: var(--t-lg) }
 /* ---------- Phone ---------- */
 
 @media (max-width: 760px) {
-  .shell { display: block; padding-bottom: 64px; background: var(--sheet) }
+  .shell { display: flex; flex-direction: column; padding-bottom: 64px; background: var(--sheet) }
+  .workspace { flex: 1 }
   .rail {
     position: sticky; top: 0; z-index: 10; height: auto;
     flex-direction: row; align-items: center; padding: 10px var(--s-4);
@@ -287,7 +298,8 @@ dialog > header h2 { font-size: var(--t-lg) }
   .rail-foot .navitem { min-height: 32px; padding: 0 var(--s-2); background: none }
   .rail-foot .navitem .label-long { display: none }
   .workspace { padding: var(--s-4) var(--s-4) var(--s-6) }
-  .mast { align-items: flex-start }
+  .mast { align-items: flex-start; flex-wrap: wrap }
+  .mast-title { flex: 1 1 14rem }
   h1 { font-size: 1.5rem }
   .mast-meta { font-size: var(--t-sm) }
   .page { padding-top: var(--s-4) }

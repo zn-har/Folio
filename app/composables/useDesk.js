@@ -87,6 +87,11 @@ async function save() {
     if (!url) { error.value = 'Enter a full HTTPS Cal.com or Calendly scheduling link.'; return }
     return act('PUT', '/api/settings', { bookingUrl: url })
   }
+  if (modal.value === 'Rename client') {
+    const name = (f.title || '').trim()
+    if (!name || name === f.oldName) { modal.value = ''; return }
+    return renameClient(f.oldName, name)
+  }
   if (modal.value === 'Add client') {
     const name = (f.title || '').trim().replace(/\s+/g, ' ')
     if (!name) { error.value = 'Enter a client name.'; return }

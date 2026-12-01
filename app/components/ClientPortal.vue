@@ -1,11 +1,14 @@
 <script setup>
-import { due, statusLabel, formatWhen, requestBookingUrl } from '#shared/desk.js'
+import { due, statusLabel, formatWhen, requestBookingUrl, providerUrl } from '#shared/desk.js'
 
 const props = defineProps({ client: String, preview: Boolean })
 defineEmits(['logout'])
 const portal = ref(null), message = ref(''), failed = ref(false), links = reactive({})
 
 const yours = computed(() => portal.value?.requests.filter(r => !r.done && r.owner === 'Client') || [])
+// The freelancer's Cal.com or Calendly page. Hidden when none is set, so the client never hits a dead end.
+const bookingPage = computed(() => providerUrl(portal.value?.bookingUrl || ''))
+const bookingOpened = ref(false)
 const others = computed(() => portal.value?.requests.filter(r => r.done || r.owner !== 'Client') || [])
 
 async function refresh() {
@@ -93,8 +96,15 @@ onMounted(refresh)
         </section>
 
         <section>
-          <div class="loghead"><h2>Meetings</h2><span class="count">{{ portal.meetings.length }}</span></div>
-          <p v-if="!portal.meetings.length" class="empty">No meetings yet.</p>
+          <div class="loghead meet-head">
+            <h2>Meetings <span class="count">{{ portal.meetings.length }}</span></h2>
+            <template v-if="bookingPage">
+              <span v-if="preview" class="primary book" aria-disabled="true">Book a meeting</span>
+              <a v-else class="primary book" :href="bookingPage" target="_blank" rel="noopener" @click="bookingOpened = true">Book a meeting</a>
+            </template>
+          </div>
+          <p v-if="bookingOpened" class="booked" role="status">Booked a time? Your confirmation comes by email.</p>
+          <p v-if="!portal.meetings.length" class="empty">No meetings yet.<template v-if="bookingPage"> Book a time that suits you.</template></p>
           <div v-for="m in portal.meetings" :key="m.id" class="line">
             <span class="sig" :data-sig="signifier(m, 'client')"><DeskIcon :name="signifier(m, 'client')" :size="18" /></span>
             <div class="body"><strong>{{ m.title }}</strong></div>
@@ -128,6 +138,11 @@ onMounted(refresh)
 .line .body { gap:1px }
 .line strong { font-weight:600; overflow-wrap:anywhere }
 .line small { color:var(--muted) }
+.meet-head { align-items:center }
+.meet-head h2 { display:flex; align-items:baseline; gap:var(--s-2) }
+.book { text-decoration:none; min-height:30px }
+.book[aria-disabled="true"] { opacity:.5; cursor:not-allowed }
+.booked { margin-top:var(--s-3); padding:8px var(--s-3); border-radius:var(--r); background:var(--marker-soft); color:var(--marker-ink); font-size:var(--t-sm) }
 .when { font-size:var(--t-sm); color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap }
 @media(max-width:760px) {
   .portal-bar { padding:var(--s-3) var(--s-4) }

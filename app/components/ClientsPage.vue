@@ -1,11 +1,9 @@
 <script setup>
-import { day, requestDue, formatDate, formatWhen, formatMoney } from '#shared/desk.js'
+import { day, requestDue, formatDate, formatWhen, formatMoney, statusLabel } from '#shared/desk.js'
 
 const selected = defineModel({ type: String, default: '' })
-const emit = defineEmits(['show', 'archive', 'rename'])
+const emit = defineEmits(['show'])
 const { desk, busy, act } = useDesk()
-const renaming = ref(false)
-const newName = ref('')
 
 const query = ref('')
 const sort = ref('attention')
@@ -104,22 +102,47 @@ const meetings = computed(() => {
 })
 const history = computed(() => desk.value.history.filter(h => h.client === selected.value))
 
+// Overview: who holds the ball, money and the deadline.
+const money = computed(() => clientSummary(desk.value, selected.value))
+const fmt = minor => formatMoney(minor, money.value.currency)
+const needsYou = r => signifier(r) !== 'waiting'
+const isLate = r => !!r.date && r.date < today()
+const groups = computed(() => [
+  { key: 'you', label: 'Needs you', rows: openRequests.value.filter(needsYou) },
+  { key: 'client', label: 'Waiting on client', rows: openRequests.value.filter(r => !needsYou(r)) },
+])
+const figure = rows => ({ count: rows.length, late: rows.filter(isLate).length })
+const yours = computed(() => figure(groups.value[0].rows))
+const theirs = computed(() => figure(groups.value[1].rows))
+function requestLine(r) {
+  // "Requested" and "Agreed" are already said by the due-date column.
+  return [!['requested', 'agreed'].includes(r.status) && statusLabel[r.status], r.follow && 'Follow up ' + formatDate(r.follow)].filter(Boolean).join(' · ')
+}
+
+// At most one suggested next step, and only when something is genuinely missing.
+const nudge = computed(() => {
+  if (current.value?.archived) return null
+  const m = money.value
+  if (m.total && !m.payments.length) return { text: 'No payment plan yet. ' + fmt(m.total) + " isn't scheduled.", action: 'Set up payment plan', plan: true }
+  if (m.unscheduled > 0) return { text: fmt(m.unscheduled) + ' of the fee has no planned payment.', action: 'Review payment plan', plan: true }
+  if (m.deal.fee == null && !m.deal.end && !m.payments.length) return { text: 'No fee or deadline set for this project.', action: 'Set fee and timeline', plan: true }
+  if (openRequests.value.length && !meetings.value.upcoming.length) return { text: 'No meeting booked.', action: 'Add meeting', meeting: true }
+  return null
+})
+const planSection = ref(null)
+function followNudge(n) {
+  if (n.meeting) return emit('show', 'Add meeting manually', { client: selected.value })
+  planSection.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const showPast = ref(false)
+const inviteOpen = ref(false)
+
 watch(selected, () => {
   requestView.value = 'List'
   invite.value = ''; inviteEmail.value = ''; inviteError.value = ''
-  showCompleted.value = false; historyLimit.value = 15; renaming.value = false
+  showCompleted.value = false; historyLimit.value = 15; showPast.value = false; inviteOpen.value = false
 })
-
-function startRename() {
-  newName.value = selected.value
-  renaming.value = true
-}
-
-function submitRename() {
-  const name = newName.value.trim()
-  if (!name || name === selected.value) { renaming.value = false; return }
-  emit('rename', selected.value, name)
-}
 
 async function share() {
   const name = selected.value
@@ -129,6 +152,7 @@ async function share() {
     if (selected.value !== name) return
     canEmail.value = result.canEmail
     emailed.value = false
+    inviteOpen.value = false
     invite.value = location.origin + location.pathname + '#invite=' + result.token
   } catch (e) {
     inviteError.value = e.data?.statusMessage || 'Could not create the invitation. Check the email and try again.'
@@ -212,36 +236,34 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 
     <!-- Detail -->
     <template v-else>
-      <div class="detail-bar">
-        <button class="link back" @click="selected = ''"><DeskIcon name="back" :size="16" />All clients</button>
-        <div class="actions">
-          <template v-if="!current.archived">
-            <button class="outline" @click="emit('show', 'New request', { client: selected })">New request</button>
-            <button class="outline" @click="emit('show', 'Add meeting manually', { client: selected })">Add meeting</button>
-            <button class="outline" @click="emit('show', 'New proposal')">New proposal</button>
-          </template>
-          <a class="link" :href="'/' + encodeURIComponent(selected)">Preview portal</a>
-          <button v-if="!renaming" class="link" @click="startRename">Rename</button>
-          <button class="link" @click="emit('archive', selected, !current.archived)">
-            {{ current.archived ? 'Restore client' : 'Archive client' }}
-          </button>
-        </div>
-      </div>
-
-      <form v-if="renaming" class="rename" @submit.prevent="submitRename">
-        <label>New name for {{ selected }}<input v-model="newName" required maxlength="120" autofocus></label>
-        <button class="primary" :disabled="busy">Save name</button>
-        <button type="button" class="link" @click="renaming = false">Cancel</button>
-      </form>
-
       <p v-if="current.archived" class="banner">This client is archived. Their history is kept, and you can restore them at any time.</p>
 
-      <dl class="figures">
-        <div><dt>Open</dt><dd>{{ current.open }}</dd></div>
-        <div :class="{ alert: current.overdue }"><dt>Overdue (requests + payments)</dt><dd>{{ current.overdue }}</dd></div>
-        <div><dt>Completed</dt><dd>{{ current.completed }}</dd></div>
-        <div><dt>Upcoming meetings</dt><dd>{{ meetings.upcoming.length }}</dd></div>
+      <dl class="overview">
+        <div :class="{ alert: yours.late }">
+          <dt>Waiting on you</dt>
+          <dd>{{ yours.count }}</dd>
+          <small>{{ yours.late ? yours.late + ' overdue' : yours.count ? 'On time' : 'Nothing to do' }}</small>
+        </div>
+        <div :class="{ alert: theirs.late }">
+          <dt>Waiting on client</dt>
+          <dd>{{ theirs.count }}</dd>
+          <small>{{ theirs.late ? theirs.late + ' overdue' : theirs.count ? 'On time' : 'Nothing pending' }}</small>
+        </div>
+        <div :class="{ alert: money.overduePayments }">
+          <dt>Received</dt>
+          <dd>{{ fmt(money.received) }}</dd>
+          <small>{{ money.total ? 'of ' + fmt(money.total) : 'No fee set' }}{{ money.overduePayments ? ' · ' + money.overduePayments + ' overdue' : '' }}</small>
+          <span v-if="money.total" class="meter" role="img" :aria-label="Math.round(money.received / money.total * 100) + '% received'"><span :style="{ width: Math.min(100, money.received / money.total * 100) + '%' }" /></span>
+        </div>
+        <div :class="{ alert: money.deadline?.late }">
+          <dt>Deadline</dt>
+          <dd>{{ money.deadline ? formatDate(money.deadline.end) : '—' }}</dd>
+          <small>{{ money.deadline ? money.deadline.status : 'No end date' }}</small>
+          <span v-if="money.deadline?.progress != null" class="meter" role="img" :aria-label="Math.round(money.deadline.progress) + '% of the time used'"><span :class="{ late: money.deadline.late }" :style="{ width: money.deadline.progress + '%' }" /></span>
+        </div>
       </dl>
+
+      <p v-if="nudge" class="nudge">{{ nudge.text }} <button class="link" @click="followNudge(nudge)">{{ nudge.action }}</button></p>
 
       <div class="detail">
         <div class="main-col">
@@ -253,9 +275,13 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
           </div>
           <ClientGantt v-if="requestView === 'Gantt'" :requests="requests" @open="emit('show', 'Request details', $event)" />
           <template v-else>
-            <DeskRow v-for="r in openRequests" :key="r.id" :sig="signifier(r)" :title="r.title"
-              :subtitle="'Waiting on: ' + r.owner + (r.follow ? ' · Follow up ' + formatDate(r.follow) : '')"
-              :status="requestDue(r)" :urgent="!!r.date && r.date < today()" @click="emit('show', 'Request details', r)" />
+            <template v-for="g in groups" :key="g.key">
+              <template v-if="g.rows.length">
+                <h3 class="group">{{ g.label }} <span>{{ g.rows.length }}</span></h3>
+                <DeskRow v-for="r in g.rows" :key="r.id" :sig="signifier(r)" :title="r.title" :subtitle="requestLine(r)"
+                  :status="requestDue(r)" :urgent="isLate(r)" @click="emit('show', 'Request details', r)" />
+              </template>
+            </template>
             <p v-if="!openRequests.length" class="empty">No open requests.</p>
             <button v-if="completedRequests.length" class="link toggle-done" :aria-expanded="showCompleted" @click="showCompleted = !showCompleted">
               {{ showCompleted ? 'Hide' : 'Show' }} {{ completedRequests.length }} completed
@@ -266,14 +292,19 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
             </template>
           </template>
 
-          <ClientMoney :key="selected" :client="selected" />
-
-          <div class="loghead block"><h2>Meetings</h2><span class="count">{{ meetings.upcoming.length + meetings.past.length }}</span></div>
+          <div class="loghead block"><h2>Meetings</h2><span class="count">{{ meetings.upcoming.length }} upcoming</span></div>
           <DeskRow v-for="m in meetings.upcoming" :key="m.id" :sig="signifier(m)" :title="m.title" subtitle="Upcoming"
             :status="formatWhen(m.when)" @click="emit('show', 'Meeting details', m)" />
-          <DeskRow v-for="m in meetings.past" :key="m.id" :sig="signifier(m)" :title="m.title" :subtitle="m.canceled ? 'Canceled' : 'Past'"
-            :status="formatWhen(m.when)" @click="emit('show', 'Meeting details', m)" />
-          <p v-if="!meetings.upcoming.length && !meetings.past.length" class="empty">No meetings recorded.</p>
+          <p v-if="!meetings.upcoming.length" class="empty">No meetings booked.</p>
+          <button v-if="meetings.past.length" class="link toggle-done" :aria-expanded="showPast" @click="showPast = !showPast">
+            {{ showPast ? 'Hide' : 'Show' }} {{ meetings.past.length }} past
+          </button>
+          <template v-if="showPast">
+            <DeskRow v-for="m in meetings.past" :key="m.id" :sig="signifier(m)" :title="m.title" :subtitle="m.canceled ? 'Canceled' : 'Past'"
+              :status="formatWhen(m.when)" @click="emit('show', 'Meeting details', m)" />
+          </template>
+
+          <ClientMoney ref="planSection" :key="selected" :client="selected" class="block" />
         </div>
 
         <div class="side-col">
@@ -281,10 +312,17 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 
           <section class="portal-access">
             <div class="loghead"><h2>Portal access</h2></div>
-            <form v-if="!current.archived" class="inviteform" @submit.prevent="share">
-              <label>Invite client by email<input v-model="inviteEmail" type="email" required placeholder="client@example.com"></label>
-              <button class="outline" :disabled="inviting">{{ inviting ? 'Creating…' : 'Create invitation' }}</button>
-            </form>
+            <p class="none">The client signs in to agree dates, send work and book meetings.</p>
+            <template v-if="!current.archived">
+              <form v-if="inviteOpen" class="inviteform" @submit.prevent="share">
+                <label>Client's email<input v-model="inviteEmail" type="email" required placeholder="client@example.com" autofocus></label>
+                <div class="row-btns">
+                  <button class="outline" :disabled="inviting">{{ inviting ? 'Creating…' : 'Create invitation' }}</button>
+                  <button type="button" class="link" @click="inviteOpen = false">Cancel</button>
+                </div>
+              </form>
+              <button v-else-if="!invite" class="outline invite-open" @click="inviteOpen = true">Invite client to portal</button>
+            </template>
             <div v-if="invite" class="invite-link">
               <label>Invitation link · expires in 7 days
                 <input readonly :value="invite" @focus="$event.target.select()">
@@ -323,17 +361,25 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .clients .search input[type=search] { padding-left:34px }
 .sort { display:block; width:13rem }
 .hint { margin:var(--s-2) 0; font-size:var(--t-sm); color:var(--muted) }
-.detail-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--s-3) }
-.back svg { margin-left:-4px }
-.actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-4) }
-.rename { display:flex; align-items:flex-end; flex-wrap:wrap; gap:var(--s-3); margin-top:var(--s-4) }
-.rename label { flex:1 1 18rem }
-.banner { margin-top:var(--s-4); padding:10px var(--s-3); border-radius:var(--r); background:var(--rail); color:var(--ink-2); font-size:var(--t-sm) }
-.figures { display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-6); margin:var(--s-4) 0 var(--s-5); padding:var(--s-3) 0; border-block:1px solid var(--line) }
-.figures div { display:flex; align-items:baseline; gap:var(--s-2) }
-.figures dt { font-size:var(--t-sm); color:var(--muted) }
-.figures dd { font-size:var(--t-lg); font-weight:700; font-variant-numeric:tabular-nums; order:-1 }
-.figures .alert dd, .figures .alert dt { color:var(--problem) }
+.banner { margin-bottom:var(--s-4); padding:10px var(--s-3); border-radius:var(--r); background:var(--rail); color:var(--ink-2); font-size:var(--t-sm) }
+/* Overview: four answers, divided by hairlines rather than boxed into cards */
+.overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding-bottom:var(--s-4); border-bottom:1px solid var(--line) }
+.overview div { display:grid; align-content:start; gap:2px; min-width:0; padding:0 var(--s-5); border-left:1px solid var(--line) }
+.overview div:first-child { padding-left:0; border-left:0 }
+.overview dt { font-size:var(--t-sm); color:var(--muted) }
+.overview dd { font-size:var(--t-xl); font-weight:700; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.overview small { font-size:var(--t-sm); color:var(--muted) }
+.overview .alert dd, .overview .alert small { color:var(--problem) }
+.meter { height:4px; margin-top:6px; border-radius:2px; background:var(--line); overflow:hidden }
+.meter span { display:block; height:100%; background:var(--marker); border-radius:2px }
+.meter span.late { background:var(--problem) }
+.nudge { margin-top:var(--s-3); font-size:var(--t-sm); color:var(--ink-2) }
+.nudge .link { margin-left:var(--s-1) }
+.detail { margin-top:var(--s-6) }
+.group { display:flex; align-items:baseline; gap:6px; margin:var(--s-4) 0 2px; font-size:var(--t-xs); font-weight:650; letter-spacing:.02em; color:var(--muted) }
+.group span { font-weight:500; font-variant-numeric:tabular-nums }
+.portal-access .none { color:var(--muted); font-size:var(--t-sm) }
+.invite-open { justify-self:start }
 .detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,340px); gap:var(--s-6) var(--s-7); align-items:start }
 .side-col { display:grid; gap:var(--s-6) }
 .request-heading { align-items:center }
@@ -350,5 +396,14 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .activity span { overflow-wrap:anywhere }
 .activity time { flex:none; color:var(--muted); font-size:var(--t-xs) }
 @media(max-width:1100px) { .detail { grid-template-columns:1fr } }
-@media(max-width:760px) { .sort { width:auto; flex:1 1 10rem } .figures { gap:var(--s-1) var(--s-4) } }
+@media(max-width:900px) {
+  .overview { grid-template-columns:1fr 1fr; row-gap:var(--s-4) }
+  .overview div:nth-child(3) { padding-left:0; border-left:0 }
+}
+@media(max-width:760px) {
+  .sort { width:auto; flex:1 1 10rem }
+  .overview div { padding:0 var(--s-3) }
+  .overview div:nth-child(odd) { padding-left:0 }
+  .overview dd { font-size:var(--t-lg) }
+}
 </style>

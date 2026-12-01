@@ -1,22 +1,43 @@
 <script setup>
-import { formatDate, formatMoney } from '#shared/desk.js'
+import { day as formatDay, formatDate, formatMoney } from '#shared/desk.js'
 import { todayAgenda } from '#shared/today.js'
-const { desk, page, client, selectedDay, notice, locked, booking, openRequests, activeClients, upcoming, refresh, navigate, show, archiveClient, renameClient, modal, busy } = useDesk()
+const { desk, page, client, selectedDay, notice, locked, booking, openRequests, activeClients, upcoming, refresh, navigate, show, archiveClient, modal, busy } = useDesk()
 const now = ref(new Date())
 const agenda = computed(() => todayAgenda(desk.value, now.value))
 const weeklyAmounts = computed(() => [...agenda.value.totals].map(([currency, sum]) => formatMoney(sum, currency)).join(' + '))
 let clock
 const portalClient = ref(''), setupNeeded = ref(false), inviteToken = ref(''), inviteEmail = ref(''), proposalToken = ref(''), loading = ref(true)
 const portalPreview = ref(false)
-const navigation = ['Today', 'Calendar', 'Clients', 'Proposals', 'Requests', 'Meetings']
+const navigation = ['Today', 'Calendar', 'Clients', 'Proposals', 'Requests', 'Meetings', 'Payments']
+const account = ref(null)
 const counts = computed(() => ({
+  Payments: (desk.value.payments || []).filter(p => !p.paidOn && p.due && p.due < formatDay()).length,
   Today: agenda.value.needs.length,
   Clients: activeClients.value.length,
   Proposals: (desk.value.proposals || []).filter(p => p.status === 'sent').length,
   Requests: openRequests.value.length,
   Meetings: upcoming.value.length,
 }))
-const newMenu = ref(null)
+const newMenu = ref(null), moreMenu = ref(null)
+
+// Client detail header: where the project stands, in one line.
+const viewingClient = computed(() => page.value === 'Clients' && !!client.value && desk.value.clients.includes(client.value))
+const clientArchived = computed(() => (desk.value.archived || []).includes(client.value))
+const clientLine = computed(() => {
+  if (!viewingClient.value) return ''
+  const s = clientSummary(desk.value, client.value)
+  const parts = []
+  if (clientArchived.value) parts.push('Archived')
+  if (s.deadline) parts.push('Ends ' + formatDate(s.deadline.end) + ' · ' + s.deadline.status)
+  if (s.outstanding) parts.push(formatMoney(s.outstanding, s.currency) + ' outstanding')
+  else if (s.total) parts.push('Paid in full')
+  return parts.join(' · ')
+})
+function clientAction(action) {
+  moreMenu.value.open = false
+  if (action === 'rename') show('Rename client', { title: client.value, oldName: client.value })
+  else archiveClient(client.value, !clientArchived.value)
+}
 // label is what the menu shows; dialog is the dialog it opens.
 const creation = [
   { label: 'Request', dialog: 'New request', icon: 'Requests' },
@@ -51,6 +72,7 @@ onMounted(async () => {
   try {
     const auth = await $fetch('/api/auth')
     setupNeeded.value = auth.setup
+    account.value = auth.user
     if (inviteToken.value || !auth.user) locked.value = true
     else {
       const match = location.pathname.match(/^\/([^/]+)\/?$/)
@@ -89,6 +111,7 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="rail-foot">
+        <button class="navitem" aria-label="Profile settings" @click="show('Profile settings', { account, booking })"><DeskIcon name="profile" :size="18" /><span class="label-long">Profile settings</span></button>
         <button class="navitem" :aria-label="'Booking settings'" @click="show('Booking settings', { url: booking })"><DeskIcon name="settings" :size="18" /><span class="label-long">Booking settings</span></button>
         <button class="navitem" aria-label="Sign out" @click="logout"><DeskIcon name="logout" :size="18" /><span class="label-long">Sign out</span></button>
       </div>
@@ -96,25 +119,40 @@ onBeforeUnmount(() => {
     <main class="workspace">
       <header class="mast">
         <div class="mast-title">
+          <button v-if="viewingClient" class="link crumb" @click="client = ''"><DeskIcon name="back" :size="14" />Clients</button>
           <h1>{{ client || page }}</h1>
+          <p v-if="viewingClient && clientLine" class="mast-meta">{{ clientLine }}</p>
           <p v-if="page === 'Today'" class="mast-meta">
             {{ formatDate(now) }} · <b>{{ agenda.needs.length }} {{ agenda.needs.length === 1 ? 'thing needs' : 'things need' }} you</b> · {{ weeklyAmounts ? weeklyAmounts + ' due this week' : 'No payments due this week' }}
           </p>
         </div>
+        <div class="mast-actions">
+        <template v-if="viewingClient">
+          <a class="link" :href="'/' + encodeURIComponent(client)">Preview portal</a>
+          <details ref="moreMenu" class="new-menu more-menu" @keydown.esc="moreMenu.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (moreMenu.open = false)">
+            <summary class="outline" aria-label="More client actions"><DeskIcon name="more" :size="18" /></summary>
+            <div class="menu">
+              <button @click="clientAction('rename')">Rename client</button>
+              <button class="danger" @click="clientAction('archive')">{{ clientArchived ? 'Restore client' : 'Archive client' }}</button>
+            </div>
+          </details>
+        </template>
         <details ref="newMenu" class="new-menu" @keydown.esc="newMenu.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (newMenu.open = false)">
           <summary class="primary"><DeskIcon name="plus" :size="14" />New</summary>
           <div class="menu">
             <button v-for="item in creation" :key="item.dialog" @click="createItem(item.dialog)"><DeskIcon :name="item.icon" :size="18" />{{ item.label }}</button>
           </div>
         </details>
+        </div>
       </header>
       <div v-if="notice" role="status" class="notice">{{ notice }} <button aria-label="Dismiss" @click="notice = ''"><DeskIcon name="close" :size="16" /></button></div>
-      <div class="page">
+      <div class="page" :class="{ fill: page === 'Today' }">
         <TodayPage v-if="page === 'Today'" :agenda="agenda" />
         <TaskCalendar v-else-if="page === 'Calendar'" v-model="selectedDay" :requests="openRequests" @details="show('Request details', $event)" />
-        <ClientsPage v-else-if="page === 'Clients'" v-model="client" @show="show" @archive="archiveClient" @rename="renameClient" />
+        <ClientsPage v-else-if="page === 'Clients'" v-model="client" @show="show" />
         <ProposalsPage v-else-if="page === 'Proposals'" />
         <RequestsPage v-else-if="page === 'Requests'" />
+        <PaymentsPage v-else-if="page === 'Payments'" />
         <MeetingsPage v-else />
       </div>
     </main>

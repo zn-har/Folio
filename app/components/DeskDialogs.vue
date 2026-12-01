@@ -12,6 +12,10 @@ function requestAction(action) {
   return act('PATCH', '/api/requests/' + r.id, { action, note: r.note, reviewedAt: r.waitingSince })
 }
 
+async function signOut() {
+  try { await $fetch('/api/auth', { method: 'POST', body: { action: 'logout' } }) } finally { location.reload() }
+}
+
 function deleteRequest() {
   const r = form.value
   if (confirm('Delete “' + r.title + '” and its submitted files?'))
@@ -92,6 +96,25 @@ function deleteRequest() {
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
     </template>
 
+    <!-- Profile settings (read-only until the API supports account changes) -->
+    <template v-else-if="modal === 'Profile settings'">
+      <div class="subject">
+        <span class="sig" data-sig="event"><DeskIcon name="profile" :size="18" /></span>
+        <div>
+          <h3>{{ form.account?.email || 'Signed in' }}</h3>
+          <p class="muted">{{ form.account?.role === 'owner' ? 'Workspace owner' : 'Account' }}</p>
+        </div>
+      </div>
+      <dl class="facts">
+        <dt>Sign-in</dt><dd>{{ form.account?.email || '—' }}</dd>
+        <dt>Booking page</dt><dd>{{ form.booking || 'Not connected' }}</dd>      </dl>
+      <p class="muted">You can't change your sign-in or password here yet.</p>
+      <div class="footer">
+        <button class="link" @click="show('Booking settings', { url: form.booking })">{{ form.booking ? 'Change booking page' : 'Connect booking page' }}</button>
+        <button class="link danger" :disabled="busy" @click="signOut">Sign out</button>
+      </div>
+    </template>
+
     <!-- Forms -->
     <form v-else @submit.prevent="save">
       <p v-if="modal === 'Add meeting manually'" class="muted">Add a meeting for a time you and the client have already chosen.</p>
@@ -101,12 +124,12 @@ function deleteRequest() {
         <input v-model="form.url" type="url" placeholder="https://cal.com/your-name/review" required>
       </label>
       <template v-else>
-        <label v-if="modal !== 'Add client'">Client
+        <label v-if="modal !== 'Add client' && modal !== 'Rename client'">Client
           <select v-model="form.client" :disabled="modal === 'Edit request' || modal === 'Reschedule meeting' || !!form.requestId" @change="form.dependency = ''">
             <option v-for="c in clientOptions" :key="c">{{ c }}</option>
           </select>
         </label>
-        <label>{{ modal === 'Add client' ? 'Client name' : 'Title' }}
+        <label>{{ modal === 'Add client' ? 'Client name' : modal === 'Rename client' ? 'New name for ' + form.oldName : 'Title' }}
           <input v-model="form.title" required :readonly="modal === 'Reschedule meeting'" :maxlength="modal === 'New payment' ? 60 : 120">
         </label>
 

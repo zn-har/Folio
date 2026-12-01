@@ -6,7 +6,8 @@ const { desk, act, busy } = useDesk()
 const contact = computed(() => desk.value.contacts[props.client])
 const notes = computed(() => desk.value.notes.filter(n => n.client === props.client))
 const fields = { name: 'Contact name', email: 'Email', phone: 'Phone', company: 'Company' }
-const draft = ref(null), note = ref('')
+const hasContact = computed(() => Object.values(contact.value || {}).some(Boolean))
+const draft = ref(null), note = ref(''), writing = ref(false)
 const editing = ref(null)
 function editNote(entry) {
   editing.value = { noteId: entry.id, note: entry.body, revision: entry.history.length }
@@ -24,14 +25,14 @@ async function addNote() {
 
 <template>
   <section class="details">
-    <div class="loghead"><h2>Contact</h2><button v-if="!draft" class="link" @click="draft = { ...contact }">Edit details</button></div>
+    <div class="loghead"><h2>Contact</h2><button v-if="!draft && hasContact" class="link" @click="draft = { ...contact }">Edit details</button></div>
     <form v-if="draft" class="stack" @submit.prevent="saveContact">
       <label v-for="(label, key) in fields" :key="key">{{ label }}
         <input v-model="draft[key]" :type="key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'" :maxlength="key === 'email' ? 254 : 120">
       </label>
       <div class="btns"><button class="primary" :disabled="busy">Save details</button><button type="button" class="link" @click="draft = null">Cancel</button></div>
     </form>
-    <dl v-else-if="Object.values(contact).some(Boolean)" class="contact">
+    <dl v-else-if="hasContact" class="contact">
       <template v-for="(label, key) in fields" :key="key">
         <dt v-if="contact[key]">{{ label }}</dt><dd v-if="contact[key]">
           <a v-if="key === 'email'" :href="'mailto:' + contact[key]">{{ contact[key] }}</a>
@@ -40,7 +41,7 @@ async function addNote() {
         </dd>
       </template>
     </dl>
-    <p v-else class="none">No contact details yet.</p>
+    <button v-else class="link add-contact" @click="draft = { ...contact }">Add contact details</button>
 
     <div class="loghead notes-head"><h2>Private notes</h2><span class="count">{{ notes.length }}</span></div>
     <article v-for="entry in notes" :key="entry.id" class="note">
@@ -65,8 +66,11 @@ async function addNote() {
       </details>
     </article>
     <form class="stack add" @submit.prevent="addNote">
-      <label>Add a private note<textarea v-model="note" required maxlength="5000" rows="3"></textarea></label>
-      <button class="outline" :disabled="busy || !note.trim()">Add note</button>
+      <label><span class="sr">Add a private note</span>
+        <textarea v-model="note" required maxlength="5000" :rows="writing || note ? 3 : 1" placeholder="Add a private note…"
+          @focus="writing = true" @blur="writing = false"></textarea>
+      </label>
+      <button v-if="note.trim()" class="outline" :disabled="busy">Add note</button>
     </form>
   </section>
 </template>
@@ -89,5 +93,7 @@ summary { cursor:pointer; font-size:var(--t-sm); color:var(--muted); margin-top:
 summary:hover { color:var(--ink) }
 .version { margin-top:var(--s-2); padding-left:var(--s-3); border-left:1px solid var(--line-strong) }
 .version p { color:var(--ink-2) }
-.add { margin-top:var(--s-4) }
+.add { margin-top:var(--s-3) }
+.add textarea { min-height:0; resize:vertical }
+.add-contact { margin-top:var(--s-3) }
 </style>

@@ -71,9 +71,6 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
           </form>
         </div>
       </article>
-      <ul class="legend" aria-label="Signifier key">
-        <li v-for="s in legend" :key="s"><span class="sig" :data-sig="s"><DeskIcon :name="s" :size="16" /></span>{{ signifierLabels[s] }}</li>
-      </ul>
     </section>
 
     <div class="aside">
@@ -110,11 +107,16 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
         <button v-if="agenda.waiting.length > waitingLimit" class="textbtn more" @click="waitingLimit = Infinity">Show all {{ agenda.waiting.length }}</button>
       </section>
     </div>
+
+    <ul class="legend" aria-label="Signifier key">
+      <li v-for="s in legend" :key="s"><span class="sig" :data-sig="s"><DeskIcon :name="s" :size="16" /></span>{{ signifierLabels[s] }}</li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
-.today { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,360px); gap:var(--s-6) var(--s-7); align-items:start }
+/* The last row takes the spare height so the key sits at the bottom of the screen. */
+.today { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,360px); grid-template-rows:auto 1fr; gap:var(--s-6) var(--s-7); align-items:start }
 .entry { display:grid; grid-template-columns:20px minmax(0,1fr) auto 8.5rem; align-items:center; gap:var(--s-1) var(--s-3); min-height:46px; padding:4px var(--s-2); border-bottom:1px dashed var(--line-strong) }
 .entry > .outline, .entry > .primary { min-height:28px }
 .entry.open { background:var(--hover) }
@@ -131,7 +133,7 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
 .decide { display:flex; gap:var(--s-2) }
 .review form { display:grid; gap:var(--s-2); max-width:34rem; justify-items:start }
 .review label { width:100% }
-.legend { list-style:none; padding:0; margin-top:var(--s-4); display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-4); font-size:var(--t-xs); color:var(--muted) }
+.legend { grid-column:1 / -1; align-self:end; list-style:none; padding:var(--s-3) 0 0; border-top:1px dashed var(--line-strong); display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-4); font-size:var(--t-xs); color:var(--muted) }
 .legend li { display:flex; align-items:center; gap:2px }
 .legend .sig { width:16px; height:16px }
 .aside { display:grid; gap:var(--s-6) }
@@ -146,7 +148,7 @@ button.line:hover { background:var(--hover) }
 .right { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
 .right b { display:block; font-weight:650 }
 .more { margin-top:var(--s-2) }
-@media (max-width:1100px) { .today { grid-template-columns:1fr } }
+@media (max-width:1100px) { .today { grid-template-columns:1fr; grid-template-rows:auto auto 1fr } }
 @media (max-width:760px) {
   .entry { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"sig what btn" ". when btn"; row-gap:0 }
   .entry .sig { grid-area:sig } .what { grid-area:what } .when { grid-area:when; text-align:left } .entry > .outline, .entry > .primary { grid-area:btn; width:auto }
