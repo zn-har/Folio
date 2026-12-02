@@ -1,3 +1,6 @@
 name = "folio"
 pages_build_output_dir = ".output/public"
 compatibility_date = "2025-01-01"
+
+[vars]
+BACKEND_ORIGIN = "https://api.afiyameditravels.com"
