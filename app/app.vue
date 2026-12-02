@@ -6,7 +6,7 @@ const now = ref(new Date())
 const agenda = computed(() => todayAgenda(desk.value, now.value))
 const weeklyAmounts = computed(() => [...agenda.value.totals].map(([currency, sum]) => formatMoney(sum, currency)).join(' + '))
 let clock
-const portalClient = ref(''), setupNeeded = ref(false), inviteToken = ref(''), inviteEmail = ref(''), proposalToken = ref(''), loading = ref(true)
+const portalClient = ref(''), setupNeeded = ref(false), inviteToken = ref(''), resetToken = ref(''), canReset = ref(false), inviteEmail = ref(''), proposalToken = ref(''), loading = ref(true)
 const portalPreview = ref(false)
 const navigation = ['Today', 'Calendar', 'Clients', 'Proposals', 'Requests', 'Meetings', 'Payments']
 const account = ref(null)
@@ -65,6 +65,7 @@ onMounted(async () => {
   clock = setInterval(() => { now.value = new Date() }, 60000)
   const hash = new URLSearchParams(location.hash.slice(1))
   inviteToken.value = hash.get('invite') || ''
+  resetToken.value = hash.get('reset') || ''
   inviteEmail.value = hash.get('email') || ''
   // A proposal link is public: show it whether or not anyone is signed in.
   proposalToken.value = hash.get('proposal') || ''
@@ -72,8 +73,9 @@ onMounted(async () => {
   try {
     const auth = await $fetch('/api/auth')
     setupNeeded.value = auth.setup
+    canReset.value = !!auth.canReset
     account.value = auth.user
-    if (inviteToken.value || !auth.user) locked.value = true
+    if (inviteToken.value || resetToken.value || !auth.user) locked.value = true
     else {
       const match = location.pathname.match(/^\/([^/]+)\/?$/)
       const requested = match ? decodeURIComponent(match[1]) : ''
@@ -81,7 +83,17 @@ onMounted(async () => {
       else if (requested) {
         portalClient.value = requested
         portalPreview.value = true
-      } else await refresh()
+      } else {
+        await refresh()
+        const google = hash.get('google')
+        if (google) {
+          notice.value = { connected: 'Google Calendar connected. Set your available hours so clients can book.',
+            denied: 'Google Calendar was not connected.', expired: 'That Google sign-in expired. Please try again.',
+            failed: 'Could not connect Google Calendar. Please try again.' }[google] || ''
+          if (google === 'connected') show('Availability')
+          history.replaceState(null, '', location.pathname)
+        }
+      }
     }
   } catch {
     locked.value = true
@@ -100,7 +112,7 @@ onBeforeUnmount(() => {
   <main v-if="loading" class="auth"><div class="brand">Folio<span>.</span></div><p class="loading">Opening Folio…</p></main>
   <ProposalView v-else-if="proposalToken" :token="proposalToken" />
   <ClientPortal v-else-if="portalClient" :client="portalClient" :preview="portalPreview" @logout="logout" />
-  <AccountLogin v-else-if="locked" :setup-needed="setupNeeded" :token="inviteToken" :email="inviteEmail" />
+  <AccountLogin v-else-if="locked" :setup-needed="setupNeeded" :token="inviteToken" :reset-token="resetToken" :can-reset="canReset" :email="inviteEmail" />
   <div v-else class="shell">
     <aside class="rail">
       <div class="brand">Folio<span>.</span></div>
@@ -112,6 +124,7 @@ onBeforeUnmount(() => {
       </nav>
       <div class="rail-foot">
         <button class="navitem" aria-label="Profile settings" @click="show('Profile settings', { account, booking })"><DeskIcon name="profile" :size="18" /><span class="label-long">Profile settings</span></button>
+        <button class="navitem" aria-label="Availability" @click="show('Availability')"><DeskIcon name="Calendar" :size="18" /><span class="label-long">Availability</span></button>
         <button class="navitem" :aria-label="'Booking settings'" @click="show('Booking settings', { url: booking })"><DeskIcon name="settings" :size="18" /><span class="label-long">Booking settings</span></button>
         <button class="navitem" aria-label="Sign out" @click="logout"><DeskIcon name="logout" :size="18" /><span class="label-long">Sign out</span></button>
       </div>
@@ -159,4 +172,5 @@ onBeforeUnmount(() => {
   </div>
   <DeskDialogs />
   <ProposalDialogs v-if="!proposalToken" />
+  <AvailabilityDialog v-if="!proposalToken" />
 </template>

@@ -1,18 +1,36 @@
 <script setup>
-const props = defineProps({ setupNeeded: Boolean, token: String, email: String })
+const props = defineProps({ setupNeeded: Boolean, token: String, resetToken: String, email: String, canReset: Boolean })
 const email = ref(props.email || ''), password = ref(''), setupKey = ref(''), error = ref(''), busy = ref(false)
-const action = computed(() => props.token ? 'accept' : props.setupNeeded ? 'setup' : 'login')
-const title = computed(() => ({ setup: 'Create your freelancer account', accept: 'Accept your invitation', login: 'Sign in' })[action.value])
+const forgetting = ref(false), sent = ref(false)
+const action = computed(() => props.resetToken ? 'reset' : props.token ? 'accept' : props.setupNeeded ? 'setup' : forgetting.value ? 'forgot' : 'login')
+const title = computed(() => ({
+  setup: 'Create your freelancer account', accept: 'Accept your invitation', login: 'Sign in',
+  forgot: 'Reset your password', reset: 'Choose a new password',
+})[action.value])
 const lead = computed(() => ({
   setup: 'Set up the one owner account for this workspace.',
   accept: 'Choose a password to open your client portal.',
   login: 'Your client workspace.',
+  forgot: 'Enter your sign-in email and we will send you a link to choose a new password.',
+  reset: 'Pick a new password. Every other device will be signed out.',
 })[action.value])
+const button = computed(() => action.value === 'forgot' ? 'Email me a reset link' : title.value)
+
+function toggleForgot(on) {
+  forgetting.value = on
+  sent.value = false
+  error.value = ''
+}
+
 async function submit() {
   busy.value = true; error.value = ''
   try {
-    await $fetch('/api/auth', { method: 'POST', body: { action: action.value, email: email.value, password: password.value, token: props.token, setupKey: setupKey.value } })
-    location.replace(location.pathname)
+    await $fetch('/api/auth', { method: 'POST', body: {
+      action: action.value, email: email.value, password: password.value, token: props.resetToken || props.token, setupKey: setupKey.value,
+    } })
+    // Asking for a link doesn't sign anyone in; every other action does.
+    if (action.value === 'forgot') sent.value = true
+    else location.replace(location.pathname)
   } catch (e) { error.value = e.data?.statusMessage || 'Unable to sign in. Please check your details.' }
   finally { busy.value = false }
 }
@@ -23,13 +41,19 @@ async function submit() {
     <div class="brand">Folio<span>.</span></div>
     <h2>{{ title }}</h2>
     <p class="lead">{{ lead }}</p>
-    <form @submit.prevent="submit">
+    <div v-if="sent" role="status">
+      <p>If an account exists for <strong>{{ email }}</strong>, a reset link is on its way. It works once and expires in an hour.</p>
+      <button type="button" class="link" @click="toggleForgot(false)">Back to sign in</button>
+    </div>
+    <form v-else @submit.prevent="submit">
       <label v-if="action === 'setup'">Setup key<input v-model="setupKey" type="password" autocomplete="off"></label>
-      <label>{{ action === 'accept' ? 'Email' : 'Email or username' }}<input v-model="email" :type="action === 'accept' ? 'email' : 'text'" autocomplete="username" required></label>
-      <label>Password<input v-model="password" type="password" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required></label>
-      <small v-if="action !== 'login'" class="muted">Use at least 12 characters.</small>
+      <label>{{ action === 'accept' ? 'Email' : 'Email or username' }}<input v-model="email" :type="action === 'accept' ? 'email' : 'text'" :readonly="action === 'reset' && !!props.email" autocomplete="username" required></label>
+      <label v-if="action !== 'forgot'">{{ action === 'reset' ? 'New password' : 'Password' }}<input v-model="password" type="password" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required></label>
+      <small v-if="action !== 'login' && action !== 'forgot'" class="muted">Use at least 12 characters.</small>
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
-      <button class="primary" :disabled="busy">{{ busy ? 'One moment…' : title }}</button>
+      <button class="primary" :disabled="busy">{{ busy ? 'One moment…' : button }}</button>
+      <button v-if="action === 'login' && canReset" type="button" class="link" @click="toggleForgot(true)">Forgot your password?</button>
+      <button v-else-if="action === 'forgot'" type="button" class="link" @click="toggleForgot(false)">Back to sign in</button>
     </form>
   </main>
 </template>

@@ -2,3 +2,5 @@ node_modules/
 .nuxt/
 .output/
 dist
+.env
+.wrangler/

@@ -9,6 +9,12 @@ const yours = computed(() => portal.value?.requests.filter(r => !r.done && r.own
 // The freelancer's Cal.com or Calendly page. Hidden when none is set, so the client never hits a dead end.
 const bookingPage = computed(() => providerUrl(portal.value?.bookingUrl || ''))
 const bookingOpened = ref(false)
+const picking = ref('')
+async function booked(when) {
+  picking.value = ''
+  message.value = `Booked for ${when}. A Google Meet invitation is on its way to your email.`
+  await refresh()
+}
 const others = computed(() => portal.value?.requests.filter(r => r.done || r.owner !== 'Client') || [])
 
 async function refresh() {
@@ -69,11 +75,16 @@ onMounted(refresh)
               <p v-if="r.changeNote" class="changes"><strong>Changes requested:</strong> {{ r.changeNote }}</p>
               <div class="do">
                 <button v-if="!r.booking && r.date && !r.agreed" class="outline" :disabled="preview" @click="update(r, 'agree')">Agree to date</button>
-                <template v-if="r.booking && portal.bookingUrl">
+                <template v-if="r.booking && portal.canBook">
+                  <span v-if="preview" class="outline" aria-disabled="true">Choose a meeting time</span>
+                  <button v-else class="primary" :aria-expanded="picking === r.id" @click="picking = picking === r.id ? '' : r.id">Choose a meeting time</button>
+                </template>
+                <template v-else-if="r.booking && portal.bookingUrl">
                   <span v-if="preview" class="outline" aria-disabled="true">Choose a meeting time</span>
                   <a v-else class="primary" :href="requestBookingUrl(portal.bookingUrl, r.id)" target="_blank" rel="noopener">Choose a meeting time</a>
                 </template>
               </div>
+              <BookingPicker v-if="picking === r.id && !preview" :request-id="r.id" @booked="booked" />
               <form v-if="!r.booking" class="submit" @submit.prevent="update(r, 'submit')">
                 <label>Deliverable link<input v-model="links[r.id]" :disabled="preview" required type="url" placeholder="https://"></label>
                 <button class="primary" :disabled="preview">Submit for review</button>
@@ -107,7 +118,10 @@ onMounted(refresh)
           <p v-if="!portal.meetings.length" class="empty">No meetings yet.<template v-if="bookingPage"> Book a time that suits you.</template></p>
           <div v-for="m in portal.meetings" :key="m.id" class="line">
             <span class="sig" :data-sig="signifier(m, 'client')"><DeskIcon :name="signifier(m, 'client')" :size="18" /></span>
-            <div class="body"><strong>{{ m.title }}</strong></div>
+            <div class="body">
+              <strong>{{ m.title }}</strong>
+              <small v-if="m.link && !m.canceled"><a :href="m.link" target="_blank" rel="noopener">Join with Google Meet</a></small>
+            </div>
             <span class="when">{{ m.canceled ? 'Canceled' : formatWhen(m.when) }}</span>
           </div>
         </section>

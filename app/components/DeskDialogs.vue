@@ -24,7 +24,7 @@ function deleteRequest() {
 </script>
 
 <template>
-  <DeskDialog v-if="modal && !/proposal/i.test(modal)" :key="modal" :title="modal" @close="modal = ''">
+  <DeskDialog v-if="modal && !/proposal|availability/i.test(modal)" :key="modal" :title="modal" @close="modal = ''">
     <!-- Request details -->
     <template v-if="modal === 'Request details'">
       <div class="subject">
