@@ -2,6 +2,7 @@
 const props = defineProps({ setupNeeded: Boolean, token: String, resetToken: String, email: String, canReset: Boolean, turnstileKey: String })
 const email = ref(props.email || ''), password = ref(''), setupKey = ref(''), error = ref(''), busy = ref(false)
 const forgetting = ref(false), sent = ref(false)
+const passwordConfirmation = ref('')
 const action = computed(() => props.resetToken ? 'reset' : props.token ? 'accept' : props.setupNeeded ? 'setup' : forgetting.value ? 'forgot' : 'login')
 const title = computed(() => ({
   setup: 'Create your freelancer account', accept: 'Accept your invitation', login: 'Sign in',
@@ -9,7 +10,7 @@ const title = computed(() => ({
 })[action.value])
 const lead = computed(() => ({
   setup: 'Set up the one owner account for this workspace.',
-  accept: 'Choose a password to open your client portal.',
+  accept: 'Use the email your invitation was sent to and choose a password for your client portal.',
   login: 'Your client workspace.',
   forgot: 'Enter your sign-in email and we will send you a link to choose a new password.',
   reset: 'Pick a new password. Every other device will be signed out.',
@@ -57,11 +58,16 @@ function toggleForgot(on) {
 }
 
 async function submit() {
+  if (action.value === 'accept' && password.value !== passwordConfirmation.value) {
+    error.value = 'Enter the same password twice.'
+    return
+  }
   busy.value = true; error.value = ''
   try {
     await $fetch('/api/auth', { method: 'POST', body: {
       action: action.value, email: email.value, password: password.value, token: props.resetToken || props.token, setupKey: setupKey.value,
       turnstileToken: captcha.value,
+      passwordConfirmation: action.value === 'accept' ? passwordConfirmation.value : undefined,
     } })
     // Asking for a link doesn't sign anyone in; every other action does.
     if (action.value === 'forgot') sent.value = true
@@ -89,6 +95,7 @@ async function submit() {
       <label>{{ action === 'accept' ? 'Email' : 'Email or username' }}<input v-model="email" :type="action === 'accept' ? 'email' : 'text'" :readonly="action === 'reset' && !!props.email" autocomplete="username" required></label>
       <label v-if="action !== 'forgot'">{{ action === 'reset' ? 'New password' : 'Password' }}<input v-model="password" type="password" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required></label>
       <small v-if="action !== 'login' && action !== 'forgot'" class="muted">Use at least 12 characters.</small>
+      <label v-if="action === 'accept'">Confirm password<input v-model="passwordConfirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
       <div v-if="turnstileKey" ref="widget"></div>
       <button class="primary" :disabled="busy || (!!turnstileKey && !captcha)">{{ busy ? 'One moment…' : button }}</button>

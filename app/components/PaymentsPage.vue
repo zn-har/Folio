@@ -162,7 +162,7 @@ const markReceived = p => act('PATCH', '/api/payments/' + p.id, { action: 'paid'
         </ul>
       </template>
 
-      <table v-else class="months">
+      <div v-else class="table-scroll" role="region" aria-label="Payments by month" tabindex="0"><table class="months">
         <thead><tr><th scope="col">Month</th><th scope="col">Received</th><th scope="col">Expected</th><th scope="col">Overdue</th></tr></thead>
         <tbody>
           <tr v-for="m in months" :key="m.key" :class="{ current: m.isCurrent }">
@@ -172,7 +172,7 @@ const markReceived = p => act('PATCH', '/api/payments/' + p.id, { action: 'paid'
             <td :class="{ urgent: m.overdue }">{{ m.overdue ? money(m.overdue) : '—' }}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p v-if="unscheduled.length" class="note">{{ money(sum(unscheduled)) }} across {{ unscheduled.length }} {{ unscheduled.length === 1 ? 'payment has' : 'payments have' }} no due date, so {{ unscheduled.length === 1 ? 'it is' : 'they are' }} not on the chart.</p>
     </section>
 
@@ -201,7 +201,7 @@ const markReceived = p => act('PATCH', '/api/payments/' + p.id, { action: 'paid'
 </template>
 
 <style scoped>
-.payments { display:grid; gap:var(--s-6) }
+.payments { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s-6) }
 .muted { color:var(--muted); font-size:var(--t-sm) }
 .currency { display:flex; align-items:center; gap:var(--s-3) }
 .figures { display:flex; flex-wrap:wrap; gap:var(--s-3) var(--s-7); padding-bottom:var(--s-4); border-bottom:1px solid var(--line) }
@@ -235,6 +235,7 @@ const markReceived = p => act('PATCH', '/api/payments/' + p.id, { action: 'paid'
 .swatch { width:12px; height:12px; border-radius:2px }
 .note { margin-top:var(--s-3); font-size:var(--t-sm); color:var(--muted) }
 
+.table-scroll { overflow-x:auto }
 .months { width:100%; margin-top:var(--s-3); border-collapse:collapse; font-size:var(--t-sm); font-variant-numeric:tabular-nums }
 .months th, .months td { padding:6px var(--s-2); border-bottom:1px dashed var(--line-strong); text-align:right }
 .months th:first-child { text-align:left; font-weight:500 }
@@ -259,10 +260,15 @@ const markReceived = p => act('PATCH', '/api/payments/' + p.id, { action: 'paid'
 .qrow .outline { min-height:28px }
 .more { margin-top:var(--s-2) }
 
-@media (max-width:1100px) { .lower { grid-template-columns:1fr } }
+@media (max-width:1100px) { .lower { grid-template-columns:minmax(0,1fr) } }
 @media (max-width:760px) {
   .figures { display:grid; grid-template-columns:1fr 1fr; gap:var(--s-3) var(--s-4) }
   .figures dd { font-size:var(--t-lg) }
+  .figures dd { overflow-wrap:anywhere }
+  .months th, .months td { white-space:nowrap }
+  .qrow { grid-template-columns:16px minmax(0,1fr); padding-block:var(--s-2) }
+  .qrow .outline { grid-column:2; justify-self:start }
+  .qrow .who strong, .qrow .who small { white-space:normal; overflow-wrap:anywhere }
   .axis { width:2.75rem }
   .plot { gap:2px }
   .stack { width:min(80%,20px) }

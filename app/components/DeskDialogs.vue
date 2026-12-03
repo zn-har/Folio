@@ -35,6 +35,7 @@ function deleteRequest() {
         </div>
       </div>
       <dl class="facts">
+        <template v-if="form.componentDetails"><dt>Component details</dt><dd class="component-details">{{ form.componentDetails }}</dd></template>
         <dt>Status</dt><dd>{{ statusLabel[form.status] }}</dd>
         <template v-if="!form.done"><dt>Waiting on</dt><dd>{{ form.owner }}</dd></template>
         <dt>Due</dt><dd :class="{ urgent: !form.done && form.date && form.date < day() }">{{ requestDue(form) }}</dd>
@@ -138,7 +139,7 @@ function deleteRequest() {
             <select v-model="form.owner"><option>You</option><option>Client</option></select>
           </label>
           <div class="pair">
-            <label>Due date{{ modal === 'Ask client to book a time' || form.booking ? ' (optional)' : '' }}<input v-model="form.date" type="date" :required="modal !== 'Ask client to book a time' && !form.booking"></label>
+            <label>Due date{{ modal === 'Ask client to book a time' || form.booking || form.componentDetails ? ' (optional)' : '' }}<input v-model="form.date" type="date" :required="modal !== 'Ask client to book a time' && !form.booking && !form.componentDetails"></label>
             <label>Follow up on<input v-model="form.follow" type="date"></label>
           </div>
           <label v-if="form.owner === 'Client' && modal === 'New request'">Client reminder email (optional)<input v-model="form.reminderEmail" type="email"></label>
@@ -179,14 +180,15 @@ function deleteRequest() {
 .facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px var(--s-4); padding:var(--s-3) 0; border-block:1px solid var(--line); font-size:var(--t-sm) }
 .facts dt { color:var(--muted) }
 .facts dd { overflow-wrap:anywhere }
+.component-details { white-space:pre-wrap }
 .files, .act { display:flex; flex-wrap:wrap; gap:var(--s-2) }
 .files a, .act a { text-decoration:none }
 .panel { display:grid; gap:var(--s-2); justify-items:start; padding:var(--s-3); background:var(--rail); border-radius:var(--r) }
 .panel label { width:100% }
 .panel.inline { grid-template-columns:minmax(0,1fr) auto; align-items:end }
-.footer { display:flex; justify-content:space-between; gap:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line) }
+.footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line) }
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:var(--s-3) }
-.submit { display:flex; justify-content:flex-end; gap:var(--s-2); padding-top:var(--s-2) }
+.submit { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--s-2); padding-top:var(--s-2) }
 .outline.danger { color:var(--problem) }
 @media(max-width:480px) { .pair, .panel.inline { grid-template-columns:1fr } }
 </style>

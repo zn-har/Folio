@@ -349,7 +349,7 @@ fieldset .hint { margin-top:calc(var(--s-1) * -1) }
 .lines small { color:var(--muted) }
 .lines b { font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap }
 .panel { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s-2); align-items:end; padding:var(--s-3); background:var(--rail); border-radius:var(--r) }
-.footer { display:flex; justify-content:space-between; gap:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line) }
+.footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line) }
 .link.danger { color:var(--problem) }
 @media (max-width:560px) {
   .pair, .panel { grid-template-columns:1fr }

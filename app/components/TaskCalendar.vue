@@ -141,6 +141,7 @@ const markOf = entry => entry.label === 'Follow up' ? 'follow' : signifier(entry
 </template>
 
 <style scoped>
+.controls { flex-wrap:wrap }
 .toolbar, .controls { display:flex; align-items:center; gap:var(--s-2) }
 .toolbar { justify-content:space-between; flex-wrap:wrap; gap:var(--s-3); margin-bottom:var(--s-4) }
 .toolbar h2 { margin-left:var(--s-2); font-size:var(--t-xl) }
@@ -193,7 +194,7 @@ const markOf = entry => entry.label === 'Follow up' ? 'follow' : signifier(entry
 .compact-count { display:none; font-size:var(--t-xs); font-weight:650; color:var(--marker-ink); background:var(--marker-soft); border-radius:4px; padding:0 5px }
 .dayview { margin-top:var(--s-5) }
 
-@media(max-width:760px) {
+@media(max-width:960px) {
   .week { grid-template-columns:1fr }
   .column { flex-direction:row }
   .column + .column { border-left:0; border-top:1px solid var(--line) }
@@ -201,7 +202,10 @@ const markOf = entry => entry.label === 'Follow up' ? 'follow' : signifier(entry
   .chosen .head { box-shadow:none; background:var(--marker-soft) }
   .body { min-height:0; justify-content:center }
   .empty-day { text-align:left; margin:0 var(--s-2) }
+}
+@media(max-width:760px) {
   .cell { align-items:center; min-height:3.5rem; padding:3px }
+  .number { min-width:0; height:auto; min-height:24px; padding:0 3px; text-align:center; overflow-wrap:anywhere }
   .chip, .extra { display:none }
   .compact-count { display:block }
   .toolbar h2 { font-size:var(--t-lg); margin-left:var(--s-1) }

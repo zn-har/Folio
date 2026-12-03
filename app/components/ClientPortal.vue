@@ -10,12 +10,36 @@ const yours = computed(() => portal.value?.requests.filter(r => !r.done && r.own
 const bookingPage = computed(() => providerUrl(portal.value?.bookingUrl || ''))
 const bookingOpened = ref(false)
 const picking = ref('')
+const standaloneBooking = Symbol('standalone booking')
+const component = reactive({ title: '', details: '' })
+const requesting = ref(false), sending = ref(false), componentMessage = ref(''), componentError = ref('')
+
+async function requestComponent() {
+  if (sending.value) return
+  sending.value = true
+  componentError.value = ''
+  componentMessage.value = ''
+  try {
+    await $fetch('/api/portal/components', { method: 'POST', body: component })
+    component.title = ''
+    component.details = ''
+    requesting.value = false
+    componentMessage.value = 'Component request sent.'
+    await refresh()
+  } catch (e) {
+    componentError.value = e.data?.statusMessage || 'Could not send your request. Please try again.'
+  } finally {
+    sending.value = false
+  }
+}
+
 async function booked(when) {
   picking.value = ''
   message.value = `Booked for ${when}. A Google Meet invitation is on its way to your email.`
   await refresh()
 }
-const others = computed(() => portal.value?.requests.filter(r => r.done || r.owner !== 'Client') || [])
+const components = computed(() => portal.value?.requests.filter(r => r.componentDetails) || [])
+const others = computed(() => portal.value?.requests.filter(r => !r.componentDetails && (r.done || r.owner !== 'Client')) || [])
 
 async function refresh() {
   try {
@@ -65,6 +89,32 @@ onMounted(refresh)
         <h1>{{ portal.client }}</h1>
 
         <section>
+          <div class="loghead meet-head">
+            <h2>Component requests</h2>
+            <button type="button" class="outline" :disabled="preview || sending" :aria-expanded="requesting"
+              @click="requesting = !requesting; componentMessage = ''">
+              {{ requesting ? 'Close form' : 'Request a component' }}
+            </button>
+          </div>
+          <p v-if="componentMessage" class="booked" role="status">{{ componentMessage }}</p>
+          <form v-if="requesting" class="component-form" @submit.prevent="requestComponent">
+            <label>Component name<input v-model="component.title" maxlength="120" required></label>
+            <label>What do you need?<textarea v-model="component.details" rows="4" maxlength="2000" required></textarea></label>
+            <p v-if="componentError" role="alert" class="urgent">{{ componentError }}</p>
+            <button class="primary" :disabled="sending">{{ sending ? 'Sending…' : 'Send request' }}</button>
+          </form>
+          <p v-else-if="!components.length && !componentMessage" class="empty">Ask your freelancer to build a new component.</p>
+          <div v-for="r in components" :key="r.id" class="line">
+            <span class="sig" :data-sig="signifier(r, 'client')"><DeskIcon :name="signifier(r, 'client')" :size="18" /></span>
+            <div class="body">
+              <strong>{{ r.title }}</strong>
+              <small class="component-details">{{ r.componentDetails }}</small>
+              <small>{{ statusLabel[r.status] }}<template v-if="r.date"> · {{ due(r.date, r.agreed) }}</template></small>
+            </div>
+          </div>
+        </section>
+
+        <section>
           <div class="loghead"><h2>For you to do</h2><span class="count">{{ yours.length }}</span></div>
           <p v-if="!yours.length" class="empty">Nothing is waiting on you right now.</p>
           <article v-for="r in yours" :key="r.id" class="req">
@@ -109,13 +159,17 @@ onMounted(refresh)
         <section>
           <div class="loghead meet-head">
             <h2>Meetings <span class="count">{{ portal.meetings.length }}</span></h2>
-            <template v-if="bookingPage">
+            <button v-if="portal.canBook" type="button" class="primary book" :disabled="preview"
+              :aria-expanded="picking === standaloneBooking"
+              @click="picking = picking === standaloneBooking ? '' : standaloneBooking">Book a meeting</button>
+            <template v-else-if="bookingPage">
               <span v-if="preview" class="primary book" aria-disabled="true">Book a meeting</span>
               <a v-else class="primary book" :href="bookingPage" target="_blank" rel="noopener" @click="bookingOpened = true">Book a meeting</a>
             </template>
           </div>
+          <BookingPicker v-if="picking === standaloneBooking && !preview" @booked="booked" />
           <p v-if="bookingOpened" class="booked" role="status">Booked a time? Your confirmation comes by email.</p>
-          <p v-if="!portal.meetings.length" class="empty">No meetings yet.<template v-if="bookingPage"> Book a time that suits you.</template></p>
+          <p v-if="!portal.meetings.length" class="empty">No meetings yet.<template v-if="portal.canBook || bookingPage"> Book a time that suits you.</template></p>
           <div v-for="m in portal.meetings" :key="m.id" class="line">
             <span class="sig" :data-sig="signifier(m, 'client')"><DeskIcon :name="signifier(m, 'client')" :size="18" /></span>
             <div class="body">
@@ -135,24 +189,27 @@ onMounted(refresh)
 .portal-bar .brand { padding:0; font-size:1.1875rem }
 .bar-actions { display:flex; align-items:center; gap:var(--s-4) }
 .preview { padding:8px var(--s-5); background:var(--rail); color:var(--ink-2); font-size:var(--t-sm); text-align:center }
-.portal { max-width:760px; margin:0 auto; padding:var(--s-6) var(--s-5) var(--s-7); display:grid; gap:var(--s-6) }
+.portal { grid-template-columns:minmax(0,1fr); max-width:760px; margin:0 auto; padding:var(--s-6) var(--s-5) var(--s-7); display:grid; gap:var(--s-6) }
 .portal h1 { margin-bottom:calc(var(--s-2) * -1) }
 .req { display:grid; grid-template-columns:20px minmax(0,1fr); gap:var(--s-3); padding:var(--s-4) var(--s-2); border-bottom:1px dashed var(--line-strong) }
 .req .sig { margin-top:1px }
 .req h3 { font-size:var(--t-lg); font-weight:650 }
-.body { min-width:0; display:grid; gap:var(--s-2) }
+.body { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s-2) }
 .meta { font-size:var(--t-sm); color:var(--muted); margin-top:-4px }
 .changes { padding:var(--s-2) var(--s-3); background:var(--rail); border-radius:var(--r); font-size:var(--t-sm) }
 .do { display:flex; flex-wrap:wrap; gap:var(--s-2) }
 .do:empty { display:none }
 .do a { text-decoration:none }
 .submit { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s-2); align-items:end }
-.file { display:grid; gap:6px }
+.component-form { display:grid; gap:var(--s-3); padding-top:var(--s-3) }
+.component-form button { justify-self:start }
+.component-details { white-space:pre-wrap; overflow-wrap:anywhere }
+.file { display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
 .line { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:var(--s-3); align-items:center; min-height:46px; padding:8px var(--s-2); border-bottom:1px dashed var(--line-strong) }
 .line .body { gap:1px }
 .line strong { font-weight:600; overflow-wrap:anywhere }
 .line small { color:var(--muted) }
-.meet-head { align-items:center }
+.meet-head { align-items:center; flex-wrap:wrap }
 .meet-head h2 { display:flex; align-items:baseline; gap:var(--s-2) }
 .book { text-decoration:none; min-height:30px }
 .book[aria-disabled="true"] { opacity:.5; cursor:not-allowed }

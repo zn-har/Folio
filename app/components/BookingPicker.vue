@@ -23,7 +23,7 @@ const fullLabel = iso => new Date(iso).toLocaleString(undefined, { weekday: 'lon
 async function load() {
   loading.value = true; error.value = ''
   try {
-    const data = await $fetch('/api/book', { query: { id: props.requestId } })
+    const data = await $fetch('/api/book', { query: props.requestId ? { id: props.requestId } : undefined })
     slots.value = data.slots; length.value = data.length
     if (!days.value.some(d => d.key === chosenDay.value)) chosenDay.value = days.value[0]?.key || ''
     if (!slots.value.includes(chosen.value)) chosen.value = ''
@@ -38,8 +38,8 @@ async function book() {
     await $fetch('/api/book', { method: 'POST', body: { id: props.requestId, start: chosen.value } })
     emit('booked', fullLabel(chosen.value))
   } catch (e) {
-    error.value = e.data?.statusMessage || 'Could not book that time. Please try again.'
-    if (e.statusCode === 409) await load() // someone took it, or the request closed: show what is left
+    if (e.statusCode === 409) await load()
+    if (!error.value) error.value = e.data?.statusMessage || 'Could not book that time. Please try again.'
   } finally { busy.value = false }
 }
 onMounted(load)

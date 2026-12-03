@@ -136,7 +136,7 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
 .legend { grid-column:1 / -1; align-self:end; list-style:none; padding:var(--s-3) 0 0; border-top:1px dashed var(--line-strong); display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-4); font-size:var(--t-xs); color:var(--muted) }
 .legend li { display:flex; align-items:center; gap:2px }
 .legend .sig { width:16px; height:16px }
-.aside { display:grid; gap:var(--s-6) }
+.aside { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s-6) }
 .none { padding:var(--s-3) 0; color:var(--muted); font-size:var(--t-sm) }
 .line { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:var(--s-3); width:100%; min-height:42px; padding:5px var(--s-1); border-bottom:1px dashed var(--line-strong); text-align:left }
 button.line small:not(.right) { white-space:normal }
@@ -148,11 +148,11 @@ button.line:hover { background:var(--hover) }
 .right { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
 .right b { display:block; font-weight:650 }
 .more { margin-top:var(--s-2) }
-@media (max-width:1100px) { .today { grid-template-columns:1fr; grid-template-rows:auto auto 1fr } }
+@media (max-width:1100px) { .today { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr } }
 @media (max-width:760px) {
   .entry { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"sig what btn" ". when btn"; row-gap:0 }
   .entry .sig { grid-area:sig } .what { grid-area:what } .when { grid-area:when; text-align:left } .entry > .outline, .entry > .primary { grid-area:btn; width:auto }
-  .what h3 { white-space:normal }
+  .what h3 { white-space:normal; overflow-wrap:anywhere }
   .review { grid-column:1 / -1 }
 }
 </style>

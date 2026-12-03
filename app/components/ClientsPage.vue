@@ -381,7 +381,7 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .portal-access .none { color:var(--muted); font-size:var(--t-sm) }
 .invite-open { justify-self:start }
 .detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,340px); gap:var(--s-6) var(--s-7); align-items:start }
-.side-col { display:grid; gap:var(--s-6) }
+.side-col { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s-6) }
 .request-heading { align-items:center }
 .toggle-done { margin-top:var(--s-2) }
 .block { margin-top:var(--s-6) }
@@ -395,7 +395,7 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .activity li { display:flex; justify-content:space-between; gap:var(--s-3); padding:8px 0; border-bottom:1px solid var(--line); font-size:var(--t-sm) }
 .activity span { overflow-wrap:anywhere }
 .activity time { flex:none; color:var(--muted); font-size:var(--t-xs) }
-@media(max-width:1100px) { .detail { grid-template-columns:1fr } }
+@media(max-width:1100px) { .detail { grid-template-columns:minmax(0,1fr) } }
 @media(max-width:900px) {
   .overview { grid-template-columns:1fr 1fr; row-gap:var(--s-4) }
   .overview div:nth-child(3) { padding-left:0; border-left:0 }

@@ -53,7 +53,7 @@ html {
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
 }
-body { margin: 0; font-size: var(--t-md); background: var(--sheet) }
+body { margin: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); font-size: var(--t-md); background: var(--sheet) }
 ::selection { background: var(--marker-soft); color: var(--ink) }
 input, textarea { caret-color: var(--marker) }
 
@@ -114,7 +114,7 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 650; margin
 ::placeholder { color: var(--faint) }
 
 label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
-.field, form label { display: grid; gap: 6px }
+.field, form label { display: grid; gap: 6px; min-width: 0 }
 
 /* Segmented toggles: .tabs, .switch, .view-switch share one look */
 .tabs, .segmented {
@@ -174,7 +174,7 @@ label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
 
 .shell { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: linear-gradient(to right, var(--rail) calc(var(--rail-w) - 1px), var(--line) 0 var(--rail-w), var(--sheet) 0) }
 .rail {
-  position: sticky; top: 0; height: 100vh; height: 100dvh;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto;
   display: flex; flex-direction: column; gap: var(--s-1);
   padding: var(--s-5) var(--s-3) var(--s-4);
   background-color: var(--rail);
@@ -212,7 +212,7 @@ label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
 .mast-meta { color: var(--muted); font-size: var(--t-md) }
 .mast-meta b { color: var(--ink); font-weight: 650 }
 
-.mast-actions { display: flex; align-items: center; gap: var(--s-2) var(--s-4); flex: none }
+.mast-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s-2) var(--s-4); flex: none }
 .crumb { flex-basis: 100%; display: inline-flex; align-items: center; gap: 2px; justify-content: flex-start; font-size: var(--t-sm); margin-bottom: 2px }
 .crumb svg { margin-left: -3px }
 .more-menu summary { display: grid; place-items: center; width: var(--control); padding: 0 }
@@ -241,7 +241,7 @@ label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2) }
 /* ---------- Dialog ---------- */
 
 dialog {
-  width: min(460px, calc(100vw - 32px)); max-height: min(88vh, 760px);
+  width: min(460px, calc(100vw - 32px)); max-height: min(88vh, 760px); max-height: min(88dvh, 760px);
   padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg);
   background: var(--sheet); color: inherit; box-shadow: var(--shadow-pop);
 }
@@ -256,7 +256,7 @@ dialog > header {
 dialog > header h2 { font-size: var(--t-lg) }
 .close { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r); color: var(--muted) }
 .close:hover { background: var(--hover); color: var(--ink) }
-.dialog-body { padding: var(--s-4) var(--s-5) var(--s-5); display: grid; gap: var(--s-4) }
+.dialog-body { padding: var(--s-4) var(--s-5) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4) }
 .dialog-body form { display: grid; gap: var(--s-3) }
 
 /* ---------- Auth & portal ---------- */
@@ -272,35 +272,69 @@ dialog > header h2 { font-size: var(--t-lg) }
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important }
 }
 
+/* ---------- Tablet ---------- */
+
+@media (max-width: 960px) {
+  :root { --rail-w: 184px }
+  .workspace { padding-inline: var(--s-5) }
+}
+
+/* ---------- Touch: comfortable targets on any screen size ---------- */
+
+@media (pointer: coarse) {
+  :root { --control: 40px }
+  .primary, .outline { min-height: 40px !important }
+  .textbtn, .link { min-height: 40px }
+  .tabs button, .segmented button { min-height: 36px }
+  .close, .notice button { width: 40px; height: 40px }
+  .navitem, .rail-foot .navitem, .new-menu .menu button { min-height: 40px }
+}
+
 /* ---------- Phone ---------- */
 
 @media (max-width: 760px) {
-  .shell { display: flex; flex-direction: column; padding-bottom: 64px; background: var(--sheet) }
+  .shell { display: flex; flex-direction: column; padding-bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--sheet) }
   .workspace { flex: 1 }
   .rail {
-    position: sticky; top: 0; z-index: 10; height: auto;
-    flex-direction: row; align-items: center; padding: 10px var(--s-4);
+    position: sticky; top: 0; z-index: 10; height: auto; overflow: visible;
+    flex-direction: row; align-items: center; padding: calc(10px + env(safe-area-inset-top)) var(--s-4) 10px;
     background-image: none; border-right: 0; border-bottom: 1px solid var(--line);
   }
   .brand { padding: 0; font-size: 1.1875rem }
   .rail nav {
     position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
-    grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0;
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 0; overflow-x: auto; scrollbar-width: none;
+    padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
     background: var(--sheet); border-top: 1px solid var(--line);
   }
-  .rail nav .navitem { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; font-size: var(--t-xs); background: none; position: relative }
+  .rail nav .navitem { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 1px; font-size: var(--t-xs); background: none; position: relative }
   .rail nav .navitem.active { background: none; color: var(--ink) }
   .rail nav .navitem.active svg { color: var(--marker) }
   .rail nav .navitem .count { position: absolute; top: 4px; left: calc(50% + 8px); margin: 0; font-size: var(--t-xs); color: var(--muted) }
   .rail nav .navitem.active .count { color: var(--marker) }
   .rail-foot { margin: 0 0 0 auto; display: flex; gap: var(--s-1) }
-  .rail-foot .navitem { min-height: 32px; padding: 0 var(--s-2); background: none }
+  .rail-foot .navitem { min-height: 40px; min-width: 40px; justify-content: center; padding: 0 var(--s-2); background: none }
   .rail-foot .navitem .label-long { display: none }
   .workspace { padding: var(--s-4) var(--s-4) var(--s-6) }
   .mast { align-items: flex-start; flex-wrap: wrap }
-  .mast-title { flex: 1 1 14rem }
+  .mast-title { flex: 1 1 11rem }
   h1 { font-size: 1.5rem }
   .mast-meta { font-size: var(--t-sm) }
   .page { padding-top: var(--s-4) }
+  /* iOS zooms the page when a focused field is smaller than 16px */
+  input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { font-size: 1rem; min-height: 40px }
+  /* Log rows: wrap the title and drop the status underneath it */
+  .row { grid-template-columns: 20px minmax(0, 1fr); row-gap: 1px; padding-block: 8px }
+  .row .status { grid-column: 2; text-align: left; white-space: normal }
+  .rowtext strong { white-space: normal; overflow-wrap: anywhere }
+  .dialog-body { padding-inline: var(--s-4) }
+  dialog > header { padding-left: var(--s-4) }
+  .auth { margin-top: 8vh }
+}
+@media (max-width: 400px) {
+  .rail nav .navitem { font-size: .6875rem; letter-spacing: -.01em }
+}
+@media (max-width: 345px) {
+  .rail nav { padding-inline: 2px }
+  .rail nav .navitem { font-size: .625rem; letter-spacing: -.03em }
 }

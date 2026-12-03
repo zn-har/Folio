@@ -23,6 +23,6 @@ const list = computed(() => desk.value.requests
 </template>
 
 <style scoped>
-.bar { display:flex; align-items:center; justify-content:space-between; gap:var(--s-3); padding-bottom:var(--s-3); border-bottom:1px solid var(--ink) }
+.bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--s-3); padding-bottom:var(--s-3); border-bottom:1px solid var(--ink) }
 .count { font-size:var(--t-sm); color:var(--muted) }
 </style>

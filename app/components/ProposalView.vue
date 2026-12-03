@@ -144,7 +144,7 @@ onMounted(load)
 .portal-bar { display:flex; align-items:center; padding:var(--s-3) var(--s-5); border-bottom:1px dashed var(--line-strong) }
 .portal-bar .brand { padding:0; font-size:1.1875rem }
 .preview { padding:8px var(--s-5); background:var(--rail); color:var(--ink-2); font-size:var(--t-sm); text-align:center }
-.doc { max-width:720px; margin:0 auto; padding:var(--s-6) var(--s-5) var(--s-7); display:grid; gap:var(--s-6) }
+.doc { grid-template-columns:minmax(0,1fr); max-width:720px; margin:0 auto; padding:var(--s-6) var(--s-5) var(--s-7); display:grid; gap:var(--s-6) }
 .doc-head { display:grid; gap:var(--s-2) }
 .eyebrow { font-size:var(--t-sm); font-weight:650; color:var(--marker-ink) }
 .doc-head h1 { font-size:var(--t-2xl); line-height:1.2; overflow-wrap:anywhere }
@@ -166,7 +166,7 @@ h2 { font-size:var(--t-lg); padding-bottom:var(--s-2); border-bottom:1px solid v
 .accept { display:grid; gap:var(--s-4); max-width:28rem }
 .check { display:flex; align-items:flex-start; gap:var(--s-2); font-weight:500 }
 .check input { margin-top:3px }
-.buttons { display:flex; align-items:center; gap:var(--s-4) }
+.buttons { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-4) }
 .big { min-height:40px; padding-inline:var(--s-5); justify-self:start }
 @media (max-width:760px) {
   .portal-bar { padding:var(--s-3) var(--s-4) }
