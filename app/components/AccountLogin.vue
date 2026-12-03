@@ -42,6 +42,7 @@ watch(widget, async element => {
   if (widget.value !== element || widgetId !== undefined) return
   widgetId = window.turnstile.render(element, {
     sitekey: props.turnstileKey,
+    action: 'sign-in',
     callback: value => { captcha.value = value },
     'expired-callback': () => { captcha.value = '' },
     'error-callback': () => { captcha.value = '' },
