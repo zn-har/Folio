@@ -6,7 +6,7 @@ const now = ref(new Date())
 const agenda = computed(() => todayAgenda(desk.value, now.value))
 const weeklyAmounts = computed(() => [...agenda.value.totals].map(([currency, sum]) => formatMoney(sum, currency)).join(' + '))
 let clock
-const portalClient = ref(''), setupNeeded = ref(false), inviteToken = ref(''), resetToken = ref(''), canReset = ref(false), inviteEmail = ref(''), proposalToken = ref(''), loading = ref(true)
+const portalClient = ref(''), setupNeeded = ref(false), inviteToken = ref(''), resetToken = ref(''), canReset = ref(false), inviteEmail = ref(''), turnstileKey = ref(''), proposalToken = ref(''), loading = ref(true)
 const portalPreview = ref(false)
 const navigation = ['Today', 'Calendar', 'Clients', 'Proposals', 'Requests', 'Meetings', 'Payments']
 const account = ref(null)
@@ -74,6 +74,7 @@ onMounted(async () => {
     const auth = await $fetch('/api/auth')
     setupNeeded.value = auth.setup
     canReset.value = !!auth.canReset
+    turnstileKey.value = auth.turnstileSiteKey || ''
     account.value = auth.user
     if (inviteToken.value || resetToken.value || !auth.user) locked.value = true
     else {
@@ -112,7 +113,7 @@ onBeforeUnmount(() => {
   <main v-if="loading" class="auth"><div class="brand">Folio<span>.</span></div><p class="loading">Opening Folio…</p></main>
   <ProposalView v-else-if="proposalToken" :token="proposalToken" />
   <ClientPortal v-else-if="portalClient" :client="portalClient" :preview="portalPreview" @logout="logout" />
-  <AccountLogin v-else-if="locked" :setup-needed="setupNeeded" :token="inviteToken" :reset-token="resetToken" :can-reset="canReset" :email="inviteEmail" />
+  <AccountLogin v-else-if="locked" :setup-needed="setupNeeded" :token="inviteToken" :reset-token="resetToken" :can-reset="canReset" :email="inviteEmail" :turnstile-key="turnstileKey" />
   <div v-else class="shell">
     <aside class="rail">
       <div class="brand">Folio<span>.</span></div>

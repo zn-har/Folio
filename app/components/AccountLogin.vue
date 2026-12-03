@@ -1,5 +1,5 @@
 <script setup>
-const props = defineProps({ setupNeeded: Boolean, token: String, resetToken: String, email: String, canReset: Boolean })
+const props = defineProps({ setupNeeded: Boolean, token: String, resetToken: String, email: String, canReset: Boolean, turnstileKey: String })
 const email = ref(props.email || ''), password = ref(''), setupKey = ref(''), error = ref(''), busy = ref(false)
 const forgetting = ref(false), sent = ref(false)
 const action = computed(() => props.resetToken ? 'reset' : props.token ? 'accept' : props.setupNeeded ? 'setup' : forgetting.value ? 'forgot' : 'login')
@@ -16,6 +16,39 @@ const lead = computed(() => ({
 })[action.value])
 const button = computed(() => action.value === 'forgot' ? 'Email me a reset link' : title.value)
 
+// Cloudflare Turnstile, shown only when the server provides a site key. Each token works once.
+const widget = ref(null), captcha = ref('')
+let widgetId
+
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    script.onload = resolve
+    script.onerror = () => { script.remove(); reject() }
+    document.head.append(script)
+  })
+}
+
+// The form comes and goes (reset link sent, back to sign in), so render whenever its slot appears.
+watch(widget, async element => {
+  if (widgetId !== undefined) window.turnstile.remove(widgetId)
+  widgetId = undefined
+  captcha.value = ''
+  if (!element) return
+  try { await loadTurnstile() }
+  catch { error.value = 'The security check could not load. Check your connection and reload the page.'; return }
+  if (widget.value !== element || widgetId !== undefined) return
+  widgetId = window.turnstile.render(element, {
+    sitekey: props.turnstileKey,
+    callback: value => { captcha.value = value },
+    'expired-callback': () => { captcha.value = '' },
+    'error-callback': () => { captcha.value = '' },
+  })
+}, { flush: 'post', immediate: true })
+onBeforeUnmount(() => { if (widgetId !== undefined) window.turnstile.remove(widgetId) })
+
 function toggleForgot(on) {
   forgetting.value = on
   sent.value = false
@@ -27,12 +60,17 @@ async function submit() {
   try {
     await $fetch('/api/auth', { method: 'POST', body: {
       action: action.value, email: email.value, password: password.value, token: props.resetToken || props.token, setupKey: setupKey.value,
+      turnstileToken: captcha.value,
     } })
     // Asking for a link doesn't sign anyone in; every other action does.
     if (action.value === 'forgot') sent.value = true
     else location.replace(location.pathname)
   } catch (e) { error.value = e.data?.statusMessage || 'Unable to sign in. Please check your details.' }
-  finally { busy.value = false }
+  finally {
+    busy.value = false
+    captcha.value = ''
+    if (widgetId !== undefined) window.turnstile.reset(widgetId)
+  }
 }
 </script>
 
@@ -51,7 +89,8 @@ async function submit() {
       <label v-if="action !== 'forgot'">{{ action === 'reset' ? 'New password' : 'Password' }}<input v-model="password" type="password" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required></label>
       <small v-if="action !== 'login' && action !== 'forgot'" class="muted">Use at least 12 characters.</small>
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
-      <button class="primary" :disabled="busy">{{ busy ? 'One moment…' : button }}</button>
+      <div v-if="turnstileKey" ref="widget"></div>
+      <button class="primary" :disabled="busy || (!!turnstileKey && !captcha)">{{ busy ? 'One moment…' : button }}</button>
       <button v-if="action === 'login' && canReset" type="button" class="link" @click="toggleForgot(true)">Forgot your password?</button>
       <button v-else-if="action === 'forgot'" type="button" class="link" @click="toggleForgot(false)">Back to sign in</button>
     </form>

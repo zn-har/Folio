@@ -37,11 +37,6 @@ async function respond(action) {
   }
 }
 
-function setUpPortal() {
-  const params = new URLSearchParams({ invite: result.value.invite, email: result.value.email })
-  location.replace('/#' + params)
-  location.reload()
-}
 onMounted(load)
 </script>
 
@@ -104,10 +99,7 @@ onMounted(load)
             <h2>Accepted</h2>
             <p>{{ proposal.acceptedName }} accepted this {{ noun }} on {{ formatDate(proposal.respondedAt) }}.</p>
             <template v-if="result?.action === 'accept'">
-              <template v-if="result.invite">
-                <p>Next, set a password for your client portal. That's where you'll share files, agree dates and book meetings with {{ proposal.sender }}.</p>
-                <button class="primary big" @click="setUpPortal">Set up your portal</button>
-              </template>
+              <p v-if="result.invited">Next, check your email for a link to set up your client portal. That's where you'll share files, agree dates and book meetings with {{ proposal.sender }}.</p>
               <p v-else-if="result.hasAccount">Sign in to your client portal to see the project. <a href="/">Go to your portal</a></p>
               <p v-else>{{ proposal.sender }} will be in touch with the next steps.</p>
             </template>

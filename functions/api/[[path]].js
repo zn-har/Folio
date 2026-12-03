@@ -14,6 +14,13 @@ export async function onRequest({ request, env }) {
   headers.set('x-forwarded-proto', 'https')
   const visitor = request.headers.get('cf-connecting-ip')
   if (visitor) headers.set('x-forwarded-for', visitor)
+  // The backend believes the visitor address only when it comes with the shared secret.
+  headers.delete('x-folio-client-ip')
+  headers.delete('x-folio-proxy-secret')
+  if (env.FOLIO_PROXY_SECRET && visitor) {
+    headers.set('x-folio-client-ip', visitor)
+    headers.set('x-folio-proxy-secret', env.FOLIO_PROXY_SECRET)
+  }
   headers.delete('host')
   try {
     return await fetch(new Request(target, new Request(request, { headers, redirect: 'manual' })))
