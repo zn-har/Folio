@@ -17,7 +17,7 @@ const lead = computed(() => ({
 const button = computed(() => action.value === 'forgot' ? 'Email me a reset link' : title.value)
 
 // Cloudflare Turnstile, shown only when the server provides a site key. Each token works once.
-const widget = ref(null), token = ref('')
+const widget = ref(null), captcha = ref('')
 let widgetId
 
 function loadTurnstile() {
@@ -35,16 +35,16 @@ function loadTurnstile() {
 watch(widget, async element => {
   if (widgetId !== undefined) window.turnstile.remove(widgetId)
   widgetId = undefined
-  token.value = ''
+  captcha.value = ''
   if (!element) return
   try { await loadTurnstile() }
   catch { error.value = 'The security check could not load. Check your connection and reload the page.'; return }
   if (widget.value !== element || widgetId !== undefined) return
   widgetId = window.turnstile.render(element, {
     sitekey: props.turnstileKey,
-    callback: value => { token.value = value },
-    'expired-callback': () => { token.value = '' },
-    'error-callback': () => { token.value = '' },
+    callback: value => { captcha.value = value },
+    'expired-callback': () => { captcha.value = '' },
+    'error-callback': () => { captcha.value = '' },
   })
 }, { flush: 'post', immediate: true })
 onBeforeUnmount(() => { if (widgetId !== undefined) window.turnstile.remove(widgetId) })
@@ -60,7 +60,7 @@ async function submit() {
   try {
     await $fetch('/api/auth', { method: 'POST', body: {
       action: action.value, email: email.value, password: password.value, token: props.resetToken || props.token, setupKey: setupKey.value,
-      turnstileToken: token.value,
+      turnstileToken: captcha.value,
     } })
     // Asking for a link doesn't sign anyone in; every other action does.
     if (action.value === 'forgot') sent.value = true
@@ -68,7 +68,7 @@ async function submit() {
   } catch (e) { error.value = e.data?.statusMessage || 'Unable to sign in. Please check your details.' }
   finally {
     busy.value = false
-    token.value = ''
+    captcha.value = ''
     if (widgetId !== undefined) window.turnstile.reset(widgetId)
   }
 }
@@ -90,7 +90,7 @@ async function submit() {
       <small v-if="action !== 'login' && action !== 'forgot'" class="muted">Use at least 12 characters.</small>
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
       <div v-if="turnstileKey" ref="widget"></div>
-      <button class="primary" :disabled="busy || (!!turnstileKey && !token)">{{ busy ? 'One moment…' : button }}</button>
+      <button class="primary" :disabled="busy || (!!turnstileKey && !captcha)">{{ busy ? 'One moment…' : button }}</button>
       <button v-if="action === 'login' && canReset" type="button" class="link" @click="toggleForgot(true)">Forgot your password?</button>
       <button v-else-if="action === 'forgot'" type="button" class="link" @click="toggleForgot(false)">Back to sign in</button>
     </form>
