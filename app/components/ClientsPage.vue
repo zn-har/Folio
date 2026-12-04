@@ -79,14 +79,6 @@ const list = computed(() => {
   return rows.sort((a, b) => b.overdue - a.overdue || b.open - a.open || byName(a, b))
 })
 
-function subtitle(s) {
-  const parts = [s.open ? s.open + ' open' : 'No open requests']
-  parts.push(formatMoney(s.outstanding, s.currency) + ' outstanding', s.end ? 'Ends ' + formatDate(s.end) : 'No end date')
-  if (s.overdue) parts.push(s.overdue + ' overdue')
-  if (s.nextMeeting) parts.push('Meeting ' + formatWhen(s.nextMeeting))
-  return parts.join(' · ')
-}
-
 // Detail view
 const current = computed(() => summaries.value.get(selected.value))
 const requests = computed(() => desk.value.requests.filter(r => r.client === selected.value))
@@ -231,13 +223,34 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
       </div>
 
       <p v-if="sort === 'money' && new Set(list.filter(s => s.outstanding).map(s => s.currency)).size > 1" class="hint">Balances are ranked within each currency.</p>
-      <div class="list">
-        <DeskRow v-for="s in list" :key="s.name" :sig="clientSig(s)" :title="s.name" :subtitle="subtitle(s)"
-          :status="s.overdue ? 'Needs attention' : s.lastActivity ? 'Active ' + ago(s.lastActivity) : 'No activity yet'"
-          :urgent="s.overdue > 0" @click="selected = s.name" />
-      </div>
+      <ul v-if="list.length" class="client-list" aria-label="Clients">
+        <li v-for="s in list" :key="s.name">
+          <button type="button" class="client-row" @click="selected = s.name">
+            <span class="sig client-icon" :data-sig="clientSig(s)">
+              <DeskIcon :name="clientSig(s)" :size="18" />
+              <span class="sr">{{ signifierLabels[clientSig(s)] }}:</span>
+            </span>
+            <span class="client-main">
+              <strong>{{ s.name }}</strong>
+              <span class="client-meta">
+                <span>{{ s.open ? s.open + ' open' : 'No open requests' }}</span>
+                <span v-if="s.end">Ends {{ formatDate(s.end) }}</span>
+                <span v-if="s.nextMeeting">Meeting {{ formatWhen(s.nextMeeting) }}</span>
+              </span>
+            </span>
+            <span class="client-balance">
+              <strong>{{ formatMoney(s.outstanding, s.currency) }}</strong>
+              <small>Outstanding</small>
+            </span>
+            <span class="client-status" :class="{ 'client-overdue': s.overdue }">
+              {{ s.overdue ? s.overdue + ' overdue' : s.lastActivity ? 'Active ' + ago(s.lastActivity) : 'No activity yet' }}
+            </span>
+            <DeskIcon name="back" :size="16" class="client-arrow" />
+          </button>
+        </li>
+      </ul>
 
-      <div v-if="!list.length" class="empty">
+      <div v-else class="empty client-empty">
         <template v-if="!desk.clients.length">
           <p><strong>No clients yet.</strong> Add your first client to start tracking requests, payments and meetings.</p>
           <button class="primary" @click="emit('show', 'Add client')">Add client</button>
@@ -357,7 +370,7 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
             <button class="link danger" :disabled="busy" @click="removeAccess">Remove portal access</button>
           </section>
 
-          <section>
+          <section class="client-activity">
             <div class="loghead"><h2>Activity</h2><span class="count">{{ history.length }}</span></div>
             <p v-if="!history.length" class="empty">New activity for this client will appear here.</p>
             <ol class="activity">
@@ -376,25 +389,40 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 </template>
 
 <style scoped>
-.filters { display:flex; flex-wrap:wrap; gap:var(--s-2); align-items:center; padding-bottom:var(--s-3); border-bottom:1px solid var(--ink) }
+.filters { display:flex; flex-wrap:wrap; gap:var(--s-2); align-items:center; padding:var(--s-3); border:1px solid var(--line); border-radius:var(--r-lg); background:var(--rail) }
 .search { position:relative; flex:1 1 16rem; display:block }
 .search svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--faint); pointer-events:none }
 .clients .search input[type=search] { padding-left:34px }
 .sort { display:block; width:13rem }
 .hint { margin:var(--s-2) 0; font-size:var(--t-sm); color:var(--muted) }
+.client-list { list-style:none; margin:var(--s-3) 0 0; padding:0; border:1px solid var(--line); border-radius:var(--r-lg) }
+.client-list li + li { border-top:1px solid var(--line) }
+.client-row { display:grid; width:100%; grid-template-columns:34px minmax(0,1fr) minmax(7rem,auto) minmax(6rem,auto) 16px; grid-template-areas:"icon name balance status arrow"; align-items:center; gap:var(--s-3); padding:var(--s-3) var(--s-4); text-align:left }
+.client-row:hover { background:var(--hover) }
+.client-row:focus-visible { outline-offset:-2px }
+.client-icon { grid-area:icon; width:34px; height:34px; border-radius:var(--r); background:var(--marker-soft) }
+.client-main { grid-area:name; min-width:0; overflow-wrap:anywhere }
+.client-main strong, .client-balance strong, .client-balance small { display:block }
+.client-main strong { font-weight:700 }
+.client-meta { display:flex; flex-wrap:wrap; gap:2px var(--s-3); margin-top:4px; color:var(--muted); font-size:var(--t-sm) }
+.client-balance { grid-area:balance; text-align:right; font-variant-numeric:tabular-nums }
+.client-balance small, .client-status { color:var(--muted); font-size:var(--t-sm) }
+.client-status { grid-area:status; justify-self:end; text-align:right }
+.client-overdue { padding:2px 7px; border-radius:var(--r); color:var(--problem); background:var(--problem-soft); font-weight:600 }
+.client-arrow { grid-area:arrow; transform:rotate(180deg); color:var(--muted) }
+.client-empty { margin-top:var(--s-3); padding:var(--s-4); border:1px solid var(--line); border-radius:var(--r-lg) }
 .banner { margin-bottom:var(--s-4); padding:10px var(--s-3); border-radius:var(--r); background:var(--rail); color:var(--ink-2); font-size:var(--t-sm) }
-/* Overview: four answers, divided by hairlines rather than boxed into cards */
-.overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding-bottom:var(--s-4); border-bottom:1px solid var(--line) }
-.overview div { display:grid; align-content:start; gap:2px; min-width:0; padding:0 var(--s-5); border-left:1px solid var(--line) }
-.overview div:first-child { padding-left:0; border-left:0 }
+.overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid var(--line); border-radius:var(--r-lg); background:var(--rail) }
+.overview div { display:grid; align-content:start; gap:3px; min-width:0; padding:var(--s-4); border-left:1px solid var(--line) }
+.overview div:first-child { border-left:0 }
 .overview dt { font-size:var(--t-sm); color:var(--muted) }
-.overview dd { font-size:var(--t-xl); font-weight:700; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.overview dd { font-size:var(--t-xl); font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 .overview small { font-size:var(--t-sm); color:var(--muted) }
 .overview .alert dd, .overview .alert small { color:var(--problem) }
 .meter { height:4px; margin-top:6px; border-radius:2px; background:var(--line); overflow:hidden }
 .meter span { display:block; height:100%; background:var(--marker); border-radius:2px }
 .meter span.late { background:var(--problem) }
-.nudge { margin-top:var(--s-3); font-size:var(--t-sm); color:var(--ink-2) }
+.nudge { margin-top:var(--s-3); padding:var(--s-2) var(--s-3); border-radius:var(--r); background:var(--marker-soft); font-size:var(--t-sm); color:var(--marker-ink) }
 .nudge .link { margin-left:var(--s-1) }
 .detail { margin-top:var(--s-6) }
 .group { display:flex; align-items:baseline; gap:6px; margin:var(--s-4) 0 2px; font-size:var(--t-xs); font-weight:650; letter-spacing:.02em; color:var(--muted) }
@@ -407,6 +435,8 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .toggle-done { margin-top:var(--s-2) }
 .block { margin-top:var(--s-6) }
 .portal-access { display:grid; gap:var(--s-3) }
+.portal-access, .client-activity { min-width:0; padding:var(--s-4); border:1px solid var(--line); border-radius:var(--r-lg) }
+.portal-access .loghead, .client-activity .loghead { border-bottom-color:var(--line) }
 .inviteform { display:grid; gap:var(--s-2); justify-items:start }
 .inviteform label, .invite-link label { width:100% }
 .invite-link { display:grid; gap:var(--s-2) }
@@ -418,13 +448,18 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
 .activity time { flex:none; color:var(--muted); font-size:var(--t-xs) }
 @media(max-width:1100px) { .detail { grid-template-columns:minmax(0,1fr) } }
 @media(max-width:900px) {
-  .overview { grid-template-columns:1fr 1fr; row-gap:var(--s-4) }
-  .overview div:nth-child(3) { padding-left:0; border-left:0 }
+  .overview { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .overview div:nth-child(odd) { border-left:0 }
+  .overview div:nth-child(n+3) { border-top:1px solid var(--line) }
 }
 @media(max-width:760px) {
   .sort { width:auto; flex:1 1 10rem }
-  .overview div { padding:0 var(--s-3) }
-  .overview div:nth-child(odd) { padding-left:0 }
+  .overview div { padding:var(--s-3) }
   .overview dd { font-size:var(--t-lg) }
+  .client-row { grid-template-columns:34px minmax(0,1fr) 16px; grid-template-areas:"icon name arrow" ". balance ." ". status ."; row-gap:var(--s-1) }
+  .client-balance { text-align:left }
+  .client-balance strong, .client-balance small { display:inline }
+  .client-balance small { margin-inline-start:var(--s-1) }
+  .client-status { justify-self:start; text-align:left }
 }
 </style>

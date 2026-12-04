@@ -1,5 +1,5 @@
 <script setup>
-import { day, due, requestDue, formatDate, formatWhen, formatMoney } from '#shared/desk.js'
+import { day, due, formatDate, formatWhen, formatMoney } from '#shared/desk.js'
 
 const { desk, act, busy, show, downloadFile } = useDesk()
 defineProps({ agenda: { type: Object, required: true } })
@@ -29,11 +29,17 @@ async function decide(action) {
   if (await act('PATCH', '/api/requests/' + submission.id, { action, note: note.value, reviewedAt: submission.waitingSince },
     action === 'approve' ? 'Submission approved' : 'Changes requested')) review.value = null
 }
-const late = row => row.type !== 'Meeting' && row.date && row.date < day()
+const late = row => row.type !== 'Submission' && !!row.date && row.date < day()
 function dateLabel(row) {
   if (row.type === 'Meeting') return formatWhen(row.item.when)
   if (row.type === 'Follow-up' || row.type === 'Proposal') return 'Follow up ' + formatDate(row.date)
   return due(row.date, row.item.agreed)
+}
+function attentionDate(row) {
+  if (!row.date) return ''
+  if (late(row)) return 'Overdue since ' + formatDate(row.date)
+  if (row.date === day() && row.type !== 'Submission') return 'Due today'
+  return dateLabel(row)
 }
 const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 </script>
@@ -41,20 +47,30 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
 <template>
   <div class="today">
     <section class="needs" aria-labelledby="needs-h">
-      <div class="loghead"><h2 id="needs-h">Needs you</h2><span class="count">{{ agenda.needs.length }}</span></div>
-      <div v-if="!agenda.needs.length" class="empty">
-        <p><strong>Nothing needs you today.</strong></p>
-        <p v-if="agenda.next">Up next: {{ agenda.next.title }} · {{ agenda.next.item.client }} · {{ dateLabel(agenda.next) }}</p>
-        <p v-else>Your schedule is clear. Use New to add a request or meeting.</p>
+      <div class="loghead needs-head">
+        <h2 id="needs-h">Needs you</h2>
+        <span class="count">{{ agenda.needs.length }} {{ agenda.needs.length === 1 ? 'item' : 'items' }}</span>
+      </div>
+      <div v-if="!agenda.needs.length" class="needs-empty">
+        <span class="sig"><DeskIcon name="Today" :size="20" /></span>
+        <div>
+          <p><strong>Nothing needs you today.</strong></p>
+          <p v-if="agenda.next">Up next is {{ agenda.next.title }} for {{ agenda.next.item.client }}. {{ dateLabel(agenda.next) }}.</p>
+          <p v-else>Your schedule is clear.</p>
+        </div>
       </div>
       <article v-for="row in agenda.needs" :key="row.type + row.item.id" class="entry" :class="{ open: review?.id === row.item.id && row.type === 'Submission' }">
-        <span class="sig" :data-sig="sigFor[row.type]"><DeskIcon :name="sigFor[row.type]" :size="18" /></span>
+        <span class="sig entry-icon" :data-sig="sigFor[row.type]"><DeskIcon :name="sigFor[row.type]" :size="18" /></span>
         <div class="what">
-          <h3><span class="sr">{{ row.type }}: </span>{{ row.title }}<span v-if="row.type === 'Payment'" class="amount"> · {{ money(row.item) }}</span></h3>
-          <p>{{ row.type }} · {{ row.item.client }}</p>
+          <h3>{{ row.title }}</h3>
+          <p class="entry-meta">
+            <span>{{ row.item.client }} <span class="separator" aria-hidden="true">/</span> {{ row.type }}</span>
+            <span v-if="row.type === 'Payment'" class="amount">{{ money(row.item) }}</span>
+            <span v-if="row.date" class="when" :class="{ urgent: late(row) }">{{ attentionDate(row) }}</span>
+          </p>
         </div>
-        <span class="when" :class="{ urgent: late(row) }">{{ dateLabel(row) }}</span>
-        <button :class="row.type === 'Submission' ? 'primary' : 'outline'" :disabled="busy"
+        <button class="entry-action" :class="row.type === 'Submission' ? 'primary' : 'outline'" :disabled="busy"
+          :aria-label="actions[row.type] + ': ' + row.title"
           :aria-expanded="row.type === 'Submission' ? review?.id === row.item.id : undefined" @click="handle(row)">{{ actions[row.type] }}</button>
         <div v-if="row.type === 'Submission' && review?.id === row.item.id" class="review">
           <div class="files">
@@ -117,20 +133,28 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
 <style scoped>
 /* The last row takes the spare height so the key sits at the bottom of the screen. */
 .today { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,360px); grid-template-rows:auto 1fr; gap:var(--s-6) var(--s-7); align-items:start }
-.entry { display:grid; grid-template-columns:20px minmax(0,1fr) auto 8.5rem; align-items:center; gap:var(--s-1) var(--s-3); min-height:46px; padding:4px var(--s-2); border-bottom:1px dashed var(--line-strong) }
-.entry > .outline, .entry > .primary { min-height:28px }
+.needs { min-width:0; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--sheet) }
+.needs-head { align-items:center; padding:var(--s-3) var(--s-4); border-bottom-color:var(--line); border-radius:var(--r-lg) var(--r-lg) 0 0; background:var(--rail) }
+.needs-head h2 { font-weight:700 }
+.entry { display:grid; grid-template-columns:34px minmax(0,1fr) 8.5rem; align-items:center; gap:var(--s-2) var(--s-3); padding:var(--s-3) var(--s-4) }
+.entry + .entry { border-top:1px solid var(--line) }
 .entry.open { background:var(--hover) }
-.entry > .outline, .entry > .primary { width:100% }
-.what { min-width:0 }
-.what h3 { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.what p { font-size:var(--t-sm); color:var(--muted); margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.amount { font-variant-numeric:tabular-nums }
-.when { font-size:var(--t-sm); color:var(--muted); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
-.when.urgent { color:var(--problem); font-weight:600 }
-.review { grid-column:2 / -1; display:grid; gap:var(--s-3); padding:var(--s-2) 0 var(--s-2) }
+.entry:last-child { border-radius:0 0 var(--r-lg) var(--r-lg) }
+.entry-icon, .needs-empty .sig { width:34px; height:34px; border-radius:var(--r); background:var(--marker-soft) }
+.entry-action { min-height:36px; justify-self:stretch }
+.what { min-width:0; overflow-wrap:anywhere }
+.what h3 { font-weight:650; line-height:1.35 }
+.entry-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px var(--s-3); margin-top:4px; font-size:var(--t-sm); color:var(--muted) }
+.separator { padding-inline:2px }
+.amount { color:var(--ink); font-weight:650; font-variant-numeric:tabular-nums }
+.when { font-variant-numeric:tabular-nums }
+.when.urgent { padding:1px 6px; border-radius:var(--r); background:var(--problem-soft); color:var(--problem); font-weight:600 }
+.needs-empty { display:grid; grid-template-columns:34px minmax(0,1fr); gap:var(--s-3); align-items:start; padding:var(--s-4); overflow-wrap:anywhere }
+.needs-empty p + p { margin-top:4px; color:var(--muted); font-size:var(--t-sm) }
+.review { grid-column:2 / -1; display:grid; gap:var(--s-3); padding:var(--s-3) 0 0; border-top:1px solid var(--line); min-width:0; overflow-wrap:anywhere }
 .files { display:flex; flex-wrap:wrap; gap:var(--s-2) var(--s-4) }
 .files a { display:inline-flex; align-items:center; gap:6px; font-size:var(--t-sm); font-weight:600 }
-.decide { display:flex; gap:var(--s-2) }
+.decide { display:flex; flex-wrap:wrap; gap:var(--s-2) }
 .review form { display:grid; gap:var(--s-2); max-width:34rem; justify-items:start }
 .review label { width:100% }
 .legend { grid-column:1 / -1; align-self:end; list-style:none; padding:var(--s-3) 0 0; border-top:1px dashed var(--line-strong); display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-4); font-size:var(--t-xs); color:var(--muted) }
@@ -149,10 +173,8 @@ button.line:hover { background:var(--hover) }
 .right b { display:block; font-weight:650 }
 .more { margin-top:var(--s-2) }
 @media (max-width:1100px) { .today { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr } }
-@media (max-width:760px) {
-  .entry { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"sig what btn" ". when btn"; row-gap:0 }
-  .entry .sig { grid-area:sig } .what { grid-area:what } .when { grid-area:when; text-align:left } .entry > .outline, .entry > .primary { grid-area:btn; width:auto }
-  .what h3 { white-space:normal; overflow-wrap:anywhere }
-  .review { grid-column:1 / -1 }
+@media (max-width:540px) {
+  .entry { grid-template-columns:34px minmax(0,1fr); align-items:start }
+  .entry-action { grid-column:2; justify-self:start; min-height:44px }
 }
 </style>
