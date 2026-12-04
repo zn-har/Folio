@@ -3,7 +3,7 @@ import { day, requestDue, formatDate, formatWhen, formatMoney, statusLabel } fro
 
 const selected = defineModel({ type: String, default: '' })
 const emit = defineEmits(['show'])
-const { desk, busy, act } = useDesk()
+const { desk, busy, act, onboardingInvite } = useDesk()
 
 const query = ref('')
 const sort = ref('attention')
@@ -12,6 +12,7 @@ const showCompleted = ref(false)
 const requestView = ref('List')
 const historyLimit = ref(15)
 const inviteEmail = ref('')
+const inviteRecipient = ref('')
 const invite = ref('')
 const inviteError = ref('')
 const inviting = ref(false)
@@ -140,33 +141,53 @@ const inviteOpen = ref(false)
 
 watch(selected, () => {
   requestView.value = 'List'
-  invite.value = ''; inviteEmail.value = ''; inviteError.value = ''
+  invite.value = ''; inviteEmail.value = ''; inviteRecipient.value = ''; inviteError.value = ''
   showCompleted.value = false; historyLimit.value = 15; showPast.value = false; inviteOpen.value = false
-})
+  if (onboardingInvite.value?.client === selected.value) {
+    setInvite(onboardingInvite.value)
+    onboardingInvite.value = null
+  }
+}, { immediate: true })
+
+function setInvite(result, recipient = result.recipient) {
+  canEmail.value = result.canEmail
+  inviteRecipient.value = recipient
+  emailed.value = false
+  inviteOpen.value = false
+  invite.value = location.origin + location.pathname + '#invite=' + result.token
+}
+
+function openInvite() {
+  inviteEmail.value = desk.value.contacts[selected.value]?.email || ''
+  inviteOpen.value = true
+}
 
 async function share() {
   const name = selected.value
+  const recipient = inviteEmail.value.trim().toLowerCase()
   inviteError.value = ''; inviting.value = true
   try {
-    const result = await $fetch('/api/invite', { method: 'POST', body: { client: name, email: inviteEmail.value.trim() } })
+    const result = await $fetch('/api/invite', { method: 'POST', body: { client: name, email: recipient } })
     if (selected.value !== name) return
-    canEmail.value = result.canEmail
-    emailed.value = false
-    inviteOpen.value = false
-    invite.value = location.origin + location.pathname + '#invite=' + result.token
+    setInvite(result, recipient)
   } catch (e) {
     inviteError.value = e.data?.statusMessage || 'Could not create the invitation. Check the email and try again.'
   } finally { inviting.value = false }
 }
 
 async function emailInvite() {
+  if (inviting.value || emailed.value || !inviteRecipient.value) return
+  if (!confirm(`Send the Photon Labs welcome email for ${selected.value} to ${inviteRecipient.value}?`)) return
+  const link = invite.value
   inviting.value = true
   inviteError.value = ''
   try {
-    const token = new URLSearchParams(new URL(invite.value).hash.slice(1)).get('invite')
+    const token = new URLSearchParams(new URL(link).hash.slice(1)).get('invite')
     await $fetch('/api/invite/email', { method: 'POST', body: { token } })
-    emailed.value = true
-  } catch (e) { inviteError.value = e.data?.statusMessage || 'Could not email this invitation.' }
+    if (invite.value === link) emailed.value = true
+  } catch (e) {
+    if (invite.value === link) inviteError.value = e.data?.statusMessage || 'Could not email this invitation.'
+  }
   finally { inviting.value = false }
 }
 
@@ -321,7 +342,7 @@ const clientSig = s => s.mine || s.overdue ? 'task' : s.open ? 'waiting' : 'done
                   <button type="button" class="link" @click="inviteOpen = false">Cancel</button>
                 </div>
               </form>
-              <button v-else-if="!invite" class="outline invite-open" @click="inviteOpen = true">Invite client to portal</button>
+              <button v-else-if="!invite" class="outline invite-open" @click="openInvite">Invite client to portal</button>
             </template>
             <div v-if="invite" class="invite-link">
               <label>Invitation link · expires in 7 days

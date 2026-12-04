@@ -14,7 +14,7 @@ const dueLabel = p => p.onAccept ? 'On acceptance' : [p.milestone, p.due && form
 
 async function load() {
   try {
-    proposal.value = await $fetch('/api/proposal', { query: { token: props.token } })
+    proposal.value = await $fetch('/api/proposal', { headers: { 'X-Folio-Proposal-Token': props.token } })
     document.title = proposal.value.title + ' · ' + proposal.value.sender
   } catch (e) {
     failure.value = e.statusCode === 429 ? 'Too many requests. Wait a few minutes and reload.' : 'This link is no longer available. Ask the sender for a new one.'

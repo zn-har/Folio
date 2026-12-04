@@ -1,4 +1,4 @@
-import { day, emptyDesk, providerUrl } from '#shared/desk.js'
+import { day, emptyDesk, providerUrl, splitPayments, toMinor } from '#shared/desk.js'
 
 // Shared owner-app state. The app is client-only (ssr: false), so module-level
 // refs act as a single store for every component.
@@ -12,6 +12,7 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const locked = ref(false)
+const onboardingInvite = ref(null)
 
 const activeClients = computed(() => desk.value.clients.filter(c => !desk.value.archived.includes(c)))
 const openRequests = computed(() => desk.value.requests.filter(r => !r.done))
@@ -64,6 +65,7 @@ function show(type, data = {}) {
     owner: 'Client',
     date: type === 'Ask client to book a time' ? '' : page.value === 'Calendar' ? selectedDay.value : day(),
     follow: '', reason: '', when: day(1) + 'T11:00',
+    ...(type === 'Add client' ? { contact: {}, deal: { currency: 'INR' }, paymentPreset: '', invite: false } : {}),
     ...data,
   }
   modal.value = type
@@ -95,7 +97,21 @@ async function save() {
   if (modal.value === 'Add client') {
     const name = (f.title || '').trim().replace(/\s+/g, ' ')
     if (!name) { error.value = 'Enter a client name.'; return }
-    if (await act('POST', '/api/clients', { name }, name + ' added')) { page.value = 'Clients'; client.value = name }
+    const payments = splitPayments(f.paymentPreset, toMinor(f.deal.fee), f.deal.end).map(({ onAccept, ...payment }) => ({
+      ...payment,
+      due: onAccept ? f.deal.start : payment.due,
+      milestone: onAccept ? 'Upfront' : payment.milestone,
+    }))
+    const result = await act('POST', '/api/clients', {
+      name, contact: f.contact, deal: f.deal, payments, invite: f.invite,
+    }, f.invite ? name + ' added. The invitation is ready under Portal access.' : name + ' added')
+    if (result) {
+      onboardingInvite.value = result.invitation
+        ? { client: result.name, recipient: f.contact.email.trim().toLowerCase(), ...result.invitation }
+        : null
+      page.value = 'Clients'
+      client.value = result.name
+    }
     return
   }
   if (!f.client) { error.value = 'Add a client first, then try again.'; return }
@@ -135,7 +151,7 @@ async function downloadFile(file) {
 
 export function useDesk() {
   return {
-    desk, page, client, selectedDay, modal, form, error, notice, busy, locked,
+    desk, page, client, selectedDay, modal, form, error, notice, busy, locked, onboardingInvite,
     activeClients, openRequests, upcoming, booking, blocker,
     refresh, act, navigate, show, save, archiveClient, renameClient, resolveRequest, cancelMeeting, downloadFile,
   }

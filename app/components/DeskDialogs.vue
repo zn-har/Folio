@@ -1,5 +1,5 @@
 <script setup>
-import { day, requestDue, formatDate, formatWhen, statusLabel, localInput, requestBookingUrl } from '#shared/desk.js'
+import { day, requestDue, formatDate, formatWhen, statusLabel, localInput, requestBookingUrl, CURRENCIES, PAYMENT_PRESETS } from '#shared/desk.js'
 
 const { act, desk, modal, form, error, busy, booking, activeClients, openRequests, blocker, show, save, resolveRequest, cancelMeeting, downloadFile } = useDesk()
 // Keep an archived client selectable when editing something that already belongs to them.
@@ -134,6 +134,45 @@ function deleteRequest() {
           <input v-model="form.title" required :readonly="modal === 'Reschedule meeting'" :maxlength="modal === 'New payment' ? 60 : 120">
         </label>
 
+        <template v-if="modal === 'Add client'">
+          <fieldset class="onboarding-section">
+            <legend>Contact details</legend>
+            <div class="pair">
+              <label>Contact name<input v-model.trim="form.contact.name" autocomplete="name" maxlength="120" required></label>
+              <label>Company<input v-model.trim="form.contact.company" autocomplete="organization" maxlength="120" required></label>
+              <label>Email<input v-model.trim="form.contact.email" type="email" autocomplete="email" maxlength="254" required></label>
+              <label>Phone<input v-model.trim="form.contact.phone" type="tel" autocomplete="tel" maxlength="120" required></label>
+            </div>
+          </fieldset>
+          <fieldset class="onboarding-section">
+            <legend>Payment terms</legend>
+            <div class="pair">
+              <label>Project fee<input v-model.trim="form.deal.fee" inputmode="decimal" required></label>
+              <label>Currency
+                <select v-model="form.deal.currency" required><option v-for="currency in CURRENCIES" :key="currency">{{ currency }}</option></select>
+              </label>
+            </div>
+            <label>Payment schedule
+              <select v-model="form.paymentPreset" required>
+                <option value="" disabled>Choose a payment schedule</option>
+                <option v-for="(preset, key) in PAYMENT_PRESETS" :key="key" :value="key">{{ preset.label }}</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset class="onboarding-section">
+            <legend>Project timeline</legend>
+            <div class="pair">
+              <label>Start date<input v-model="form.deal.start" type="date" required></label>
+              <label>Completion deadline<input v-model="form.deal.end" type="date" :min="form.deal.start || undefined" required></label>
+            </div>
+          </fieldset>
+          <fieldset class="onboarding-section">
+            <legend>Portal access</legend>
+            <label class="invite-option"><input v-model="form.invite" type="checkbox" :aria-describedby="form.invite ? 'onboarding-invite-help' : undefined"> Create a portal invitation</label>
+            <p v-if="form.invite" id="onboarding-invite-help" class="muted">After saving, you can copy the link or email it to the client if email is configured.</p>
+          </fieldset>
+        </template>
+
         <template v-if="isRequestForm || modal === 'Edit request'">
           <label v-if="modal === 'New request'">Waiting on
             <select v-model="form.owner"><option>You</option><option>Client</option></select>
@@ -188,6 +227,9 @@ function deleteRequest() {
 .panel.inline { grid-template-columns:minmax(0,1fr) auto; align-items:end }
 .footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line) }
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:var(--s-3) }
+.onboarding-section { display:grid; min-width:0; margin:0; padding:var(--s-3); gap:var(--s-3); border:1px solid var(--line); border-radius:var(--r) }
+.onboarding-section legend { padding-inline:var(--s-1); font-weight:650 }
+.onboarding-section .invite-option { display:flex; align-items:center; gap:var(--s-2) }
 .submit { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--s-2); padding-top:var(--s-2) }
 .outline.danger { color:var(--problem) }
 @media(max-width:480px) { .pair, .panel.inline { grid-template-columns:1fr } }

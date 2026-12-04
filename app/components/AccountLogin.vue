@@ -3,7 +3,15 @@ const props = defineProps({ setupNeeded: Boolean, token: String, resetToken: Str
 const email = ref(props.email || ''), password = ref(''), setupKey = ref(''), error = ref(''), busy = ref(false)
 const forgetting = ref(false), sent = ref(false)
 const passwordConfirmation = ref('')
+const showPassword = ref(false)
+const showPasswordConfirmation = ref(false)
+const passwordId = useId()
+const passwordConfirmationId = useId()
 const action = computed(() => props.resetToken ? 'reset' : props.token ? 'accept' : props.setupNeeded ? 'setup' : forgetting.value ? 'forgot' : 'login')
+watch(action, () => {
+  showPassword.value = false
+  showPasswordConfirmation.value = false
+})
 const title = computed(() => ({
   setup: 'Create your freelancer account', accept: 'Accept your invitation', login: 'Sign in',
   forgot: 'Reset your password', reset: 'Choose a new password',
@@ -93,9 +101,25 @@ async function submit() {
     <form v-else @submit.prevent="submit">
       <label v-if="action === 'setup'">Setup key<input v-model="setupKey" type="password" autocomplete="off"></label>
       <label>{{ action === 'accept' ? 'Email' : 'Email or username' }}<input v-model="email" :type="action === 'accept' ? 'email' : 'text'" :readonly="action === 'reset' && !!props.email" autocomplete="username" required></label>
-      <label v-if="action !== 'forgot'">{{ action === 'reset' ? 'New password' : 'Password' }}<input v-model="password" type="password" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required></label>
+      <div v-if="action !== 'forgot'" class="password-field">
+        <label :for="passwordId">{{ action === 'reset' ? 'New password' : 'Password' }}</label>
+        <div class="password-control">
+          <input :id="passwordId" v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="action === 'login' ? 'current-password' : 'new-password'" :minlength="action === 'login' ? 1 : 12" required>
+          <button type="button" :aria-controls="passwordId" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">
+            {{ showPassword ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+      </div>
       <small v-if="action !== 'login' && action !== 'forgot'" class="muted">Use at least 12 characters.</small>
-      <label v-if="action === 'accept'">Confirm password<input v-model="passwordConfirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+      <div v-if="action === 'accept'" class="password-field">
+        <label :for="passwordConfirmationId">Confirm password</label>
+        <div class="password-control">
+          <input :id="passwordConfirmationId" v-model="passwordConfirmation" :type="showPasswordConfirmation ? 'text' : 'password'" autocomplete="new-password" minlength="12" maxlength="256" required>
+          <button type="button" :aria-controls="passwordConfirmationId" :aria-label="showPasswordConfirmation ? 'Hide password confirmation' : 'Show password confirmation'" @click="showPasswordConfirmation = !showPasswordConfirmation">
+            {{ showPasswordConfirmation ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+      </div>
       <p v-if="error" role="alert" class="urgent">{{ error }}</p>
       <div v-if="turnstileKey" ref="widget"></div>
       <button class="primary" :disabled="busy || (!!turnstileKey && !captcha)">{{ busy ? 'One moment…' : button }}</button>
@@ -108,4 +132,22 @@ async function submit() {
 <style scoped>
 .auth h2 { margin-bottom:var(--s-1) }
 .lead { color:var(--muted); margin-bottom:var(--s-5) }
+.password-field { display:grid; gap:var(--s-1) }
+.password-control { position:relative }
+.password-field .password-control input[id] { padding-inline-end:5rem }
+.password-control input::-ms-reveal { display:none }
+.password-control button {
+  position:absolute;
+  inset-block:2px;
+  inset-inline-end:3px;
+  min-width:44px;
+  padding-inline:var(--s-2);
+  border-radius:var(--r);
+  color:var(--ink-2);
+  font-size:var(--t-sm);
+  font-weight:600;
+  text-align:center;
+}
+.password-control button:hover { background:var(--hover) }
+.password-control button:focus-visible { outline-offset:-2px }
 </style>
